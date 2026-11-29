@@ -117,6 +117,8 @@
     s.nomor = "";
     s.tanggal = todayISO();
     s.salinanDari = d.nomor || asal;
+    // each copy is usually a different buyer: filled from passenger 1 on save
+    s.pemesan = { nama: "" };
     s.penumpang = s.penumpang.map(function (p) {
       return Object.assign(newPax(), { sapaan: p.sapaan, tipe: p.tipe });
     });
@@ -636,6 +638,9 @@
   }
   /** Simpan ke database. Nota baru mendapat nomor urut harian. Mengembalikan true bila berhasil. */
   function simpan(diam) {
+    // empty orderer = passenger 1 (individual buyers, e.g. copied notas)
+    var p0 = state.penumpang[0] && String(state.penumpang[0].nama || "").trim();
+    if (!String(state.pemesan.nama || "").trim() && p0) { state.pemesan.nama = p0; $("#fPemesan").value = p0; }
     var errs = validate();
     if (errs.length) { showErrors(errs); return Promise.resolve(false); }
     if (saving) return saving;

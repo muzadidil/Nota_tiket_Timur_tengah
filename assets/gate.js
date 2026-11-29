@@ -55,7 +55,7 @@
           var kurang = ["maskapai", "bandara", "penerbangan"].filter(function (k) { return !m[k]; });
           if (!kurang.length) return m;
           // pertama kali: isi database dari data riset bawaan
-          return loadScript("master-seed.js").then(function () { return db.loadMaster(window.NOTA_MASTER_SEED); });
+          return loadScript("master-seed.js?v=20261129").then(function () { return db.loadMaster(window.NOTA_MASTER_SEED); });
         }).then(function (master) {
           hide();
           onReady({ db: db, user: user, master: master });
