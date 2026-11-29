@@ -591,7 +591,8 @@
     var atas = str(state.maskapaiAtas);
     var mainAirline = (idx.maskapai[atas] && idx.maskapai[atas].nama) || atas || (firstF && firstF.maskapai) || "";
     var originCity = (firstF && firstF.kotaAsal) || "";
-    var officeCity = str(state.kantorAtas) || (originCity ? originCity.toUpperCase() + " RES N TKTG" : "");
+    // kantor reservasi tetap dari config; data lama/tanpa config: isian nota atau kota asal
+    var officeCity = str(cfg.nota && cfg.nota.kantorReservasi) || str(state.kantorAtas) || (originCity ? originCity.toUpperCase() + " RES N TKTG" : "");
     var dateEn = tanggalEn(state.tanggal);
     var paxTopList = penumpang.map(function (px) { return px.namaTiket; }).filter(Boolean);
 

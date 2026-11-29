@@ -25,6 +25,7 @@ window.NOTA_CONFIG = {
   /* ---- Pengaturan nota --------------------------------------------------- */
   nota: {
     prefix: "ALF",                      // nomor otomatis urut per hari: ALF-YYMMDD-01, -02, ...
+    kantorReservasi: "SURABAYA RES N TKTG", // tetap, tercetak di bawah header maskapai
     maksPenerbangan: 4,                 // sesuai jumlah baris di desain master
     maksPenumpang: 8,
     namaFile: "Nota Tiket"              // awal nama file PDF yang diunduh

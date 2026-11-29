@@ -419,6 +419,7 @@
       inp.value = v == null ? "" : v;
     });
     $("#fNomor").value = state.nomor || "";
+    $("#fKantorAtas").value = CFG.nota.kantorReservasi || "";
   }
   function onBind(inp) {
     var path = inp.getAttribute("data-bind"), v = inp.value;
