@@ -50,7 +50,8 @@
     $("#list").innerHTML = '<table class="tbl"><thead><tr><th>Nomor</th><th>Penumpang</th><th>Rute</th><th class="hide-sm">Maskapai</th><th class="hide-sm">Berangkat</th><th class="hide-sm">Diubah</th><th></th></tr></thead><tbody>' +
       list.map(function (r) {
         var rk = r.ringkas || {}, pax = rk.penumpang || [];
-        return "<tr><td class=\"mono strong\">" + esc(r.id) + '<span class="sub">' + esc(tglPendek(r.tanggal)) + "</span></td>" +
+        return "<tr><td class=\"mono strong\">" + esc(r.id) + '<span class="sub">' + esc(tglPendek(r.tanggal)) + "</span>" +
+          (r.salinanDari ? '<span class="sub">salinan ' + esc(r.salinanDari) + "</span>" : "") + "</td>" +
           "<td>" + esc(pax[0] || (r.pemesan && r.pemesan.nama) || "-") + (pax.length > 1 ? '<span class="sub">+' + (pax.length - 1) + " penumpang</span>" : "") +
           (r.pnr ? '<span class="sub">PNR ' + esc(r.pnr) + "</span>" : "") + "</td>" +
           "<td class=\"mono\">" + rute(r) + "</td>" +
@@ -58,6 +59,7 @@
           '<td class="hide-sm mono">' + esc(tglPendek(rk.berangkat)) + "</td>" +
           '<td class="hide-sm mono">' + esc(waktu(r.diubah)) + '<span class="sub">' + esc(r.diubahOleh ? String(r.diubahOleh).split("@")[0] : "") + "</span></td>" +
           '<td class="act"><a class="btn btn-line" href="index.html?nota=' + encodeURIComponent(r.id) + '">Buka</a> ' +
+          '<a class="btn btn-line" href="index.html?salin=' + encodeURIComponent(r.id) + '" title="Buat nota baru dengan penerbangan yang sama">Salin</a> ' +
           '<button type="button" class="btn btn-ghost btn-danger" data-hapus="' + esc(r.id) + '">Hapus</button></td></tr>';
       }).join("") + "</tbody></table>";
   }

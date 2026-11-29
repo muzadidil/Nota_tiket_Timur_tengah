@@ -93,7 +93,7 @@
   /** isian dari database -> bentuk state form (data lama ikut disesuaikan) */
   function stateFromDoc(d) {
     var s = freshState();
-    ["nomor", "tanggal", "maskapaiAtas", "kantorAtas", "pnr"].forEach(function (k) { if (d[k] != null) s[k] = d[k]; });
+    ["nomor", "tanggal", "maskapaiAtas", "kantorAtas", "pnr", "salinanDari"].forEach(function (k) { if (d[k] != null) s[k] = d[k]; });
     s.pemesan = { nama: (d.pemesan && d.pemesan.nama) || "" };
     if (d.penerbangan && d.penerbangan.length) s.penerbangan = d.penerbangan.map(function (f) { return Object.assign(newFlight(), f); });
     if (d.penumpang && d.penumpang.length) {
@@ -109,6 +109,17 @@
         return x;
       });
     }
+    return s;
+  }
+  /** Copy of an existing nota for group bookings: same flights, new number, passenger names & tickets emptied. */
+  function salinState(d, asal) {
+    var s = stateFromDoc(d);
+    s.nomor = "";
+    s.tanggal = todayISO();
+    s.salinanDari = d.nomor || asal;
+    s.penumpang = s.penumpang.map(function (p) {
+      return Object.assign(newPax(), { sapaan: p.sapaan, tipe: p.tipe });
+    });
     return s;
   }
   /** data yang disimpan ke database */
@@ -1066,13 +1077,22 @@
     DB = ctx.db;
     setMaster(ctx.master);
     state = freshState();
-    var minta = new URLSearchParams(location.search).get("nota");
+    var qs = new URLSearchParams(location.search), minta = qs.get("nota"), salin = qs.get("salin");
+    var salinOk = false;
     if (minta) {
       try {
         var d0 = await DB.getNota(minta);
         if (d0) state = stateFromDoc(d0);
         else toast("Nota " + minta + " tidak ditemukan. Membuat nota baru.", true);
       } catch (e) { toast("Nota " + minta + " gagal dibuka. " + DB.pesanGalat(e), true); }
+    } else if (salin) {
+      // ?salin= is consumed once so a reload does not copy again
+      history.replaceState(null, "", location.pathname);
+      try {
+        var d1 = await DB.getNota(salin);
+        if (d1) { state = salinState(d1, salin); salinOk = true; }
+        else toast("Nota " + salin + " tidak ditemukan.", true);
+      } catch (e) { toast("Nota " + salin + " gagal disalin. " + DB.pesanGalat(e), true); }
     }
     updateTitle();
     renderFlights();
@@ -1088,6 +1108,12 @@
     $("#boot").classList.add("done");
     fitPaper();
     render();
+    if (salinOk) {
+      dirty = true;
+      toast("Salinan dari " + state.salinanDari + ". Isi nama penumpang, lalu Simpan untuk nomor baru.");
+      var nama = $('#listPax .item[data-i="0"] [data-f="nama"]');
+      if (nama) { nama.scrollIntoView({ block: "center" }); nama.focus({ preventScroll: true }); }
+    }
   }
 
   boot().catch(showFatal);
