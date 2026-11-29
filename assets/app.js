@@ -1,7 +1,7 @@
 /* ==========================================================================
    Nota Tiket — logika aplikasi
    Form isian, pratinjau langsung, unduh/bagikan PDF, mode "Atur posisi".
-   Tidak memakai database: data master dari config.js, posisi dari layout.js.
+   Tidak memakai database: data master dari config.js, posisi dari layout-sederhana.js.
    ========================================================================== */
 (function () {
   "use strict";
@@ -525,7 +525,8 @@
   /* ---------------------------------------------------------- pilihan desain */
   function buildDesigns() {
     var list = CFG.desain && CFG.desain.length ? CFG.desain : [{
-      id: "berwarna", nama: "Berwarna", keterangan: "", master: CFG.master, font: CFG.font, layout: "NOTA_LAYOUT", fileLayout: "layout.js"
+      id: "sederhana", nama: "E-Ticket", keterangan: "", master: null, font: { standar: "Courier", standarTebal: "Courier-Bold" },
+      layout: "NOTA_LAYOUT_SEDERHANA", fileLayout: "layout-sederhana.js"
     }];
     list.forEach(function (c) {
       var src = window[c.layout];
@@ -973,7 +974,7 @@
 
   async function boot() {
     if (!CFG || !E || !PDFLib) {
-      throw fatal("File aplikasi tidak lengkap", "Pastikan config.js, layout.js, layout-sederhana.js, assets/engine.js, dan vendor/pdf-lib.min.js ikut terunggah ke repositori.");
+      throw fatal("File aplikasi tidak lengkap", "Pastikan config.js, layout-sederhana.js, assets/engine.js, dan vendor/pdf-lib.min.js ikut terunggah ke repositori.");
     }
     if (location.protocol === "file:") {
       throw fatal("Buka lewat alamat web", "Aplikasi ini perlu dibuka lewat alamat situsnya (misalnya https://" + (CFG.profil.website || "tiket.zasha.online") +
@@ -981,7 +982,7 @@
     }
     IDX = E.indexConfig(CFG);
     buildDesigns();
-    if (!DLIST.length) throw fatal("Posisi isian tidak ditemukan", "File layout.js belum terunggah atau rusak.");
+    if (!DLIST.length) throw fatal("Posisi isian tidak ditemukan", "File layout-sederhana.js belum terunggah atau rusak.");
     // batas baris form = baris tersedikit di antara semua desain
     function tableMax(src, fallback) {
       return DLIST.reduce(function (mx, d) {

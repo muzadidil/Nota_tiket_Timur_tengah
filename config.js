@@ -177,23 +177,14 @@ window.NOTA_CONFIG = {
   metodeBayar: ["Transfer Bank", "Tunai", "QRIS", "Kartu Debit", "Kartu Kredit", "Dompet Digital"],
   statusBayar: ["LUNAS", "DP", "BELUM LUNAS"],
 
-  /* ---- Pilihan desain nota ------------------------------------------------ */
-  /* Setiap desain punya master (gambar nota kosong), font, dan file posisi.    */
+  /* ---- Desain nota -------------------------------------------------------- */
+  /* Hanya satu desain: E-Ticket hitam-putih (pilihan desain tidak tampil).     */
   /* master.file   : PDF atau PNG/JPG ukuran A4; null = kertas putih polos      */
   /* master.preview: gambar PNG/JPG untuk pratinjau di layar (wajib bila PDF)   */
   /* font          : file .ttf, atau standar: "Courier" (huruf mesin ketik)     */
   kertasMm: [210, 297],
-  desainAwal: "berwarna",
+  desainAwal: "sederhana",
   desain: [
-    {
-      id: "berwarna",
-      nama: "Berwarna",
-      keterangan: "Untuk PDF dan WhatsApp",
-      master: { file: "master/master-nota.pdf", preview: "master/master-nota.png" },
-      font: { regular: "fonts/Poppins-Regular.ttf", bold: "fonts/Poppins-Bold.ttf" },
-      layout: "NOTA_LAYOUT",
-      fileLayout: "layout.js"
-    },
     {
       id: "sederhana",
       nama: "E-Ticket",

@@ -1,73 +1,53 @@
 # Nota Tiket Pesawat — tiket.zasha.online
 
-Aplikasi web untuk membuat **nota pembelian tiket pesawat** dalam format **PDF A4**, atau langsung dicetak ke printer.
-Data ditempelkan di atas **desain master** (nota kosong), jadi tampilan nota selalu sama dan rapi.
+Aplikasi web untuk membuat **tiket pesawat format E-Ticket** (itinerary maskapai) dalam bentuk **PDF A4**, atau langsung dicetak ke printer.
+Tampilannya hitam-putih dengan huruf mesin ketik (Courier), tanpa kop usaha, hemat tinta untuk dicetak di kertas biasa.
+Blok penerbangan dan baris tiket yang tidak terpakai otomatis dirapatkan.
 Tanpa database dan tanpa server: semua berjalan di browser, cocok untuk GitHub Pages.
-
-Ada dua pilihan desain di bagian atas form:
-
-- **Berwarna**: kop biru dengan motif awan, untuk dikirim lewat WhatsApp/email.
-- **Sederhana**: hitam-putih dengan huruf mesin ketik (Courier), hemat tinta untuk dicetak sendiri di kertas biasa. Blok penerbangan dan baris penumpang yang tidak terpakai otomatis dirapatkan.
 
 ## Isi folder
 
 | File / folder | Fungsi |
 |---|---|
 | `index.html` | Halaman aplikasi |
-| `config.js` | **Data master**: kop usaha, rekening, syarat & ketentuan, daftar maskapai, bandara, kelas, bagasi, metode bayar |
-| `layout.js` | Posisi isian desain **Berwarna** di atas master (milimeter) |
-| `layout-sederhana.js` | Posisi isian, label, dan garis desain **Sederhana** |
-| `master/master-nota.pdf` | Desain master nota kosong A4 (dipakai untuk PDF) |
-| `master/master-nota.png` | Gambar master untuk pratinjau di layar |
+| `config.js` | **Data master**: daftar maskapai, bandara, kelas, bagasi, metode bayar, pengaturan nota |
+| `layout-sederhana.js` | Posisi isian, label, dan garis E-Ticket (milimeter) |
 | `assets/` | Tampilan dan logika aplikasi |
-| `fonts/` | Font Poppins (lisensi OFL, lihat `fonts/OFL.txt`) |
+| `fonts/` | Font Poppins untuk tampilan aplikasi (lisensi OFL, lihat `fonts/OFL.txt`) |
 | `vendor/pdf-lib.min.js` | Pustaka pembuat PDF (lisensi MIT) |
 | `CNAME` | Nama domain untuk GitHub Pages: `tiket.zasha.online` |
 
 ## Cara pakai
 
 1. Buka **https://tiket.zasha.online**.
-2. Isi **Pemesan**, **Penerbangan** (maks. 4 baris), **Penumpang** (maks. 8 orang), dan **Pembayaran**.
+2. Isi **Nota**, **Pemesan**, **Penerbangan** (maks. 4 baris), dan **Penumpang** (maks. 8 orang).
    Nomor nota dibuat otomatis (`ALF-TTBBHH-JJMM`) dan bisa diubah.
-3. Pilih desain **Berwarna** atau **Sederhana**. Pratinjau di kanan berubah langsung (di HP, tekan **Pratinjau**).
-4. Tekan **Unduh PDF**, atau **Cetak** untuk langsung ke printer. Di HP yang mendukung, tombol **Bagikan** bisa langsung mengirim PDF ke WhatsApp.
+   Pratinjau di kanan berubah langsung (di HP, tekan **Pratinjau**).
+3. Tekan **Unduh PDF**, atau **Cetak** untuk langsung ke printer. Di HP yang mendukung, tombol **Bagikan** bisa langsung mengirim PDF ke WhatsApp.
 
 Saat mencetak, pilih kertas **A4**, margin **Tidak ada/None**, skala **100%**, dan matikan **Header dan footer** bila pilihan itu muncul.
 
-Isian form tidak disimpan di mana pun; menutup atau memuat ulang halaman akan mengosongkan form. Pilihan desain terakhir diingat oleh browser.
+Isian form tidak disimpan di mana pun; menutup atau memuat ulang halaman akan mengosongkan form.
 
 ## Mengubah data master dan dropdown
 
 Semua ada di `config.js`. Di GitHub: buka file → ikon pensil (**Edit**) → ubah teks di antara tanda kutip → **Commit changes**.
 Situs akan diperbarui dalam 1–2 menit (tekan Ctrl+F5 bila masih tampil versi lama).
 
-- **Kop nota**: bagian `profil` (nama usaha, tagline, alamat, telepon, email, website, kota, penanda tangan).
-- **Logo**: upload file PNG (latar transparan) ke folder `assets/`, lalu isi `logo: "assets/logo.png"`. Bila kosong, kop memakai monogram huruf depan nama usaha.
-- **Rekening** dan **syarat & ketentuan**: bagian `rekening` dan `syarat`.
-- **Maskapai / bandara**: tambahkan baris baru dengan format yang sama. Bandara ditulis di nota seperti tiket, `KOTA, NEGARA (NAMA BANDARA), TERMINAL 2`, jadi isi `kota`, `negara` (kode 2 huruf, misalnya SA), dan `nama`. Terminal diisi per penerbangan di form. Di form juga tersedia pilihan **Lainnya (ketik sendiri)**.
+- **Maskapai / bandara**: tambahkan baris baru dengan format yang sama. Bandara ditulis di tiket seperti `KOTA, NEGARA (NAMA BANDARA), TERMINAL 2`, jadi isi `kota`, `negara` (kode 2 huruf, misalnya SA), dan `nama`. Terminal diisi per penerbangan di form. Di form juga tersedia pilihan **Lainnya (ketik sendiri)**.
+- **Nama usaha** (`profil.nama`) tampil di judul aplikasi. Bagian `profil` lainnya, `rekening`, dan `syarat` tidak dicetak di E-Ticket.
 
-## Memakai desain nota sendiri (misalnya dari Canva)
+## Mengatur posisi isian
 
-1. Buat desain ukuran **A4 tegak (210 × 297 mm)**. Sisakan area kosong untuk data (nama pemesan, tabel penerbangan, tabel penumpang, total, dan seterusnya).
-2. Ekspor dua file:
-   - **PDF Standar** (tanpa tanda potong dan *bleed*) → untuk hasil PDF yang tajam.
-   - **PNG** → untuk pratinjau di layar.
-3. Upload keduanya ke folder `master/`, lalu di `config.js` bagian `desain`, ubah `master` pada desain **berwarna**:
-   ```js
-   master: { file: "master/desain-saya.pdf", preview: "master/desain-saya.png" },
-   ```
-   (Boleh juga hanya PNG: `file: "master/desain-saya.png"` tanpa `preview`.)
-4. Di aplikasi, pilih desainnya, lalu tekan **Atur posisi** (di laptop) dan geser kotak-kotak isian agar pas dengan desain Anda.
-   Isian yang sudah ada di desain (misalnya kop atau rekening) bisa disembunyikan lewat centang di daftar isian.
-   Sebelum upload, desain PNG bisa dicoba dulu lewat **Coba desain master sendiri**.
-5. Tekan **Unduh layout.js** (atau **Unduh layout-sederhana.js** untuk desain Sederhana), lalu upload file itu ke GitHub menggantikan file yang lama.
+1. Di laptop, tekan **Atur posisi**, lalu geser kotak-kotak isian di pratinjau. Isian yang tidak dipakai bisa disembunyikan lewat centang di daftar isian.
+2. Tekan **Unduh layout-sederhana.js**, lalu upload file itu ke GitHub menggantikan file yang lama.
 
-Desain **Sederhana** tidak memakai gambar master: semua label dan garisnya ada di `layout-sederhana.js`, dan hurufnya memakai Courier bawaan setiap pembaca PDF (tanpa file font).
+E-Ticket tidak memakai gambar master: semua label dan garisnya ada di `layout-sederhana.js`, dan hurufnya memakai Courier bawaan setiap pembaca PDF (tanpa file font).
 
 ## Pasang di GitHub Pages
 
 1. Buat repositori baru di GitHub (misalnya `nota-tiket`), jenis **Public**.
-2. **Add file → Upload files**, seret **seluruh isi** folder ini (termasuk folder `assets`, `fonts`, `master`, dan `vendor`), lalu **Commit changes**.
+2. **Add file → Upload files**, seret **seluruh isi** folder ini (termasuk folder `assets`, `fonts`, dan `vendor`), lalu **Commit changes**.
 3. Buka **Settings → Pages**. Di *Build and deployment*, pilih **Deploy from a branch**, branch **main**, folder **/ (root)**, lalu **Save**.
 4. Di kolom **Custom domain**, isi `tiket.zasha.online` → **Save**. Lakukan langkah ini **sebelum** mengatur DNS di Hostinger, sesuai saran GitHub untuk mencegah subdomain diambil alih pihak lain.
 
@@ -88,7 +68,7 @@ Desain **Sederhana** tidak memakai gambar master: semua label dan garisnya ada d
 
 ## Mencoba di komputer sendiri
 
-Membuka `index.html` langsung dari folder tidak akan berjalan (browser memblokir pemuatan font dan master).
+Membuka `index.html` langsung dari folder tidak akan berjalan (browser memblokir pemuatan font).
 Jalankan server lokal di folder ini, misalnya:
 
 ```
