@@ -10,7 +10,7 @@ Tanpa database dan tanpa server: semua berjalan di browser, cocok untuk GitHub P
 | File / folder | Fungsi |
 |---|---|
 | `index.html` | Halaman aplikasi |
-| `config.js` | **Data master**: daftar maskapai, bandara, kelas, bagasi, metode bayar, pengaturan nota |
+| `config.js` | **Data master**: daftar maskapai, bandara, kelas, bagasi, sapaan, pengaturan nota |
 | `layout-sederhana.js` | Posisi isian, label, dan garis E-Ticket (milimeter) |
 | `assets/` | Tampilan dan logika aplikasi |
 | `fonts/` | Font Poppins untuk tampilan aplikasi (lisensi OFL, lihat `fonts/OFL.txt`) |

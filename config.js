@@ -174,8 +174,6 @@ window.NOTA_CONFIG = {
   bagasi: ["Tanpa bagasi", "Kabin 7 kg", "15 kg", "20 kg", "25 kg", "30 kg", "35 kg", "40 kg", "2 x 23 kg"],
   sapaan: ["Tn.", "Ny.", "Nn.", "An.", "Bayi"],
   tipePenumpang: ["Dewasa", "Anak", "Bayi"],
-  metodeBayar: ["Transfer Bank", "Tunai", "QRIS", "Kartu Debit", "Kartu Kredit", "Dompet Digital"],
-  statusBayar: ["LUNAS", "DP", "BELUM LUNAS"],
 
   /* ---- Desain nota -------------------------------------------------------- */
   /* Hanya satu desain: E-Ticket hitam-putih (pilihan desain tidak tampil).     */

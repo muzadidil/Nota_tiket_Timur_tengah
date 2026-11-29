@@ -144,13 +144,10 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--ba
 .g-route { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; }
 .g-route .icon-btn { margin-bottom: 12px; }
 .g-pax { grid-template-columns: 92px minmax(0, 1fr); }
-.g-pax2 { grid-template-columns: minmax(0, .9fr) minmax(0, 1.25fr) minmax(0, 1.25fr); }
+.g-pax2 { grid-template-columns: minmax(0, .9fr) minmax(0, 1.5fr); }
 .g-lain { grid-template-columns: 90px minmax(0, 1fr); }
 
 .with-btn { display: flex; gap: 6px; }
-.money { position: relative; }
-.money > span { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--muted); pointer-events: none; }
-.money > input { padding-left: 36px; text-align: right; font-variant-numeric: tabular-nums; }
 
 /* daftar penerbangan & penumpang */
 .list { display: flex; flex-direction: column; gap: 12px; clear: both; }
@@ -164,21 +161,6 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--ba
 .list-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
 .list-note { font-size: 12px; color: var(--muted); margin: -6px 0 14px; }
 
-/* status pembayaran */
-.seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: var(--r-s); overflow: hidden; }
-.seg label { position: relative; display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 4px 6px; border-left: 1px solid var(--line); font-size: 13px; font-weight: 500; color: var(--muted); text-align: center; cursor: pointer; }
-.seg label:first-child { border-left: 0; }
-.seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.seg label.on { background: var(--indigo); color: var(--white); }
-.seg label:focus-within { outline: 2px solid var(--turmeric); outline-offset: -2px; }
-
-.totals { margin: 4px 0 14px; padding: 12px 14px; border-radius: var(--r-m); background: var(--mist); }
-.totals > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 13px; color: var(--muted); }
-.totals strong { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 500; }
-.totals .grand { margin-top: 2px; color: var(--indigo); font-weight: 700; }
-.totals .grand strong { font-size: 20px; font-weight: 700; color: var(--indigo); }
-.totals p { margin: 4px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
-
 /* ringkasan bawah (stub) */
 .stub {
   flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px;
@@ -190,7 +172,6 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--ba
 .stub-route.empty { font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--faint); }
 .stub-sum { text-align: right; line-height: 1.25; }
 .stub-sum span { display: block; font-size: 12px; color: var(--muted); }
-.stub-sum strong { font-size: 18px; font-variant-numeric: tabular-nums; color: var(--ink); }
 .stub-actions { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 
 /* ---- mode atur posisi ----------------------------------------------------- */
@@ -289,8 +270,6 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--ba
   .stage-scroll { padding: 14px 12px calc(24px + env(safe-area-inset-bottom)); }
   .g-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .g-3 > :first-child { grid-column: 1 / -1; }
-  .g-pax2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .g-pax2 > :nth-child(2) { grid-column: 1 / -1; order: 3; }
   .toast { bottom: calc(138px + env(safe-area-inset-bottom)); }
   body.preview-open .toast { bottom: calc(20px + env(safe-area-inset-bottom)); }
 }

@@ -15,7 +15,6 @@
   var ICON_PLANE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22.6 12C22.6 11.2 21.8 10.9 20.6 10.9L15.2 10.9L9.6 3.4L7.4 3.4L10.4 10.9L5.4 10.9L3.4 7.6L1.9 7.6L2.9 11.3L1.4 12L2.9 12.7L1.9 16.4L3.4 16.4L5.4 13.1L10.4 13.1L7.4 20.6L9.6 20.6L15.2 13.1L20.6 13.1C21.8 13.1 22.6 12.8 22.6 12Z"/></svg>';
   var ICON_X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
   var ICON_SWAP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h15.5L16 5M20 15.5H4.5L8 19"/></svg>';
-  var STATUS_LABEL = { "LUNAS": "Lunas", "DP": "DP / uang muka", "BELUM LUNAS": "Belum lunas" };
   var TIPE_DARI_SAPAAN = { "Tn.": "Dewasa", "Ny.": "Dewasa", "Nn.": "Dewasa", "An.": "Anak", "Bayi": "Bayi" };
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
@@ -45,7 +44,6 @@
   function esc(s) {
     return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
-  function digits(s) { return String(s == null ? "" : s).replace(/\D/g, ""); }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function round1(v) { return Math.round(Number(v) * 10) / 10; }
   function getPath(o, p) { return p.split(".").reduce(function (a, k) { return a == null ? undefined : a[k]; }, o); }
@@ -90,20 +88,19 @@
   // pasangan isian asal <-> tujuan, dipakai saat menukar rute / membuat rute pulang
   var PASANGAN = [["dari", "ke"], ["dariKode", "keKode"], ["dariKota", "keKota"], ["dariNegara", "keNegara"],
     ["dariBandara", "keBandara"], ["terminalDari", "terminalKe"]];
-  function newPax() { return { sapaan: CFG.sapaan[0] || "", nama: "", tipe: CFG.tipePenumpang[0] || "", tiket: "", harga: 0 }; }
+  function newPax() { return { sapaan: CFG.sapaan[0] || "", nama: "", tipe: CFG.tipePenumpang[0] || "", tiket: "" }; }
   function freshState() {
     return {
       nomor: autoNomor(), tanggal: todayISO(),
       maskapaiAtas: "", kantorAtas: "",
-      pemesan: { nama: "", hp: "", email: "" }, pnr: "",
-      penerbangan: [newFlight()], penumpang: [newPax()],
-      biayaLayanan: 0, diskon: 0, metode: CFG.metodeBayar[0] || "", status: CFG.statusBayar[0] || "LUNAS", dp: 0, catatan: ""
+      pemesan: { nama: "" }, pnr: "",
+      penerbangan: [newFlight()], penumpang: [newPax()]
     };
   }
   function sampleState() {
     var s = freshState();
     s.tanggal = "2026-10-16";
-    s.pemesan = { nama: "MANIN/ROKAYAH BT ROHMAN MRS", hp: "0812-3456-7890", email: "" };
+    s.pemesan = { nama: "MANIN/ROKAYAH BT ROHMAN MRS" };
     s.pnr = "FD7B5U";
     // contoh rute Timur Tengah sesuai tiket: Surabaya - Kuala Lumpur - Doha - Hail
     s.penerbangan = [
@@ -112,16 +109,14 @@
       Object.assign(newFlight(), { maskapai: "QR", nomor: "QR 1228", dari: "DOH", ke: "HAS", terminalDari: "", terminalKe: "", tanggal: "2026-10-19", berangkat: "14:25", tiba: "16:35", kelas: "Ekonomi", bagasi: "30 kg", pesawat: "AIRBUS A330-300" })
     ];
     s.penumpang = [
-      { sapaan: "Ny.", nama: "MANIN/ROKAYAH BT ROHMAN MRS", tipe: "Dewasa", tiket: "232 5899282788", harga: 13250000 }
+      { sapaan: "Ny.", nama: "MANIN/ROKAYAH BT ROHMAN MRS", tipe: "Dewasa", tiket: "232 5899282788" }
     ];
-    s.biayaLayanan = 0;
-    s.metode = CFG.metodeBayar.indexOf("Transfer Bank") >= 0 ? "Transfer Bank" : s.metode;
     return s;
   }
   function hasData() {
     return !!(state.pemesan.nama || state.pnr ||
       state.penerbangan.some(function (f) { return f.maskapai || f.dari || f.ke || f.tanggal; }) ||
-      state.penumpang.some(function (p) { return p.nama || p.harga; }));
+      state.penumpang.some(function (p) { return p.nama || p.tiket; }));
   }
 
   /* ------------------------------------------------------------- dropdown */
@@ -305,8 +300,6 @@
       '<div class="grid g-pax2">' +
         fieldHtml("Tipe", id + "t", selectHtml(id + "t", "tipe", simpleOptions(CFG.tipePenumpang), p.tipe)) +
         fieldHtml("No. tiket <em>opsional</em>", id + "k", inputHtml(id + "k", "tiket", p.tiket, 'placeholder="Contoh: 232 5899282788" spellcheck="false" inputmode="text"')) +
-        fieldHtml("Harga", id + "h", '<div class="money"><span aria-hidden="true">Rp</span>' +
-          inputHtml(id + "h", "harga", p.harga ? E.angka(p.harga) : "", 'inputmode="numeric" placeholder="0"') + "</div>") +
       "</div>" +
     "</div>";
   }
@@ -320,8 +313,7 @@
     var item = el.closest(".item"), key = el.getAttribute("data-f");
     if (!item || !key) return;
     var p = state.penumpang[Number(item.getAttribute("data-i"))];
-    if (key === "harga") p.harga = formatMoney(el);
-    else p[key] = el.value;
+    p[key] = el.value;
     if (key === "sapaan") {
       var t = TIPE_DARI_SAPAAN[el.value];
       if (t && CFG.tipePenumpang.indexOf(t) >= 0) { p.tipe = t; $('[data-f="tipe"]', item).value = t; }
@@ -347,43 +339,15 @@
     $("#btnTambahPax").title = fullP ? "Maksimal " + MAX_P + " penumpang per nota" : "";
   }
 
-  /* ---------------------------------------------------------- isian uang */
-  function formatMoney(inp) {
-    var raw = inp.value, caret = inp.selectionStart == null ? raw.length : inp.selectionStart;
-    var before = digits(raw.slice(0, caret)).length;
-    var d = digits(raw).replace(/^0+(?=\d)/, "").slice(0, 13);
-    var n = d ? Number(d) : 0;
-    var out = d ? E.angka(n) : "";
-    if (inp.value !== out) {
-      inp.value = out;
-      var pos = 0, count = 0;
-      while (pos < out.length && count < before) { if (/\d/.test(out.charAt(pos))) count++; pos++; }
-      try { inp.setSelectionRange(pos, pos); } catch (e) { /* jenis input tanpa caret */ }
-    }
-    return n;
-  }
-
-  /* ----------------------------------------------- isian tetap & status */
+  /* ------------------------------------------------------- isian tetap */
   function fillStatic() {
     $$("[data-bind]").forEach(function (inp) {
       var v = getPath(state, inp.getAttribute("data-bind"));
-      if (inp.hasAttribute("data-money")) inp.value = v ? E.angka(v) : "";
-      else inp.value = v == null ? "" : v;
+      inp.value = v == null ? "" : v;
     });
-    renderStatus();
-  }
-  function renderStatus() {
-    $("#segStatus").innerHTML = CFG.statusBayar.map(function (s) {
-      var on = state.status === s;
-      return '<label class="' + (on ? "on" : "") + '"><input type="radio" name="status" value="' + esc(s) + '"' + (on ? " checked" : "") + ">" +
-        esc(STATUS_LABEL[s] || s) + "</label>";
-    }).join("");
-    $("#fieldDp").hidden = state.status !== "DP";
   }
   function onBind(inp) {
-    var path = inp.getAttribute("data-bind"), v;
-    if (inp.hasAttribute("data-money")) v = formatMoney(inp);
-    else v = inp.value;
+    var path = inp.getAttribute("data-bind"), v = inp.value;
     if (/^(pnr|maskapaiAtas|kantorAtas)$/.test(path)) v = v.toUpperCase();
     setPath(state, path, v);
     clearInvalid(inp);
@@ -399,7 +363,6 @@
     function bad(el, msg) { if (el) el.setAttribute("aria-invalid", "true"); errs.push({ el: el, msg: msg }); }
     function q(kind, i, f) { return $("#" + kind + ' .item[data-i="' + i + '"] [data-f="' + f + '"]'); }
 
-    if (desainId !== "sederhana" && !String(state.pemesan.nama).trim()) bad($("#fPemesan"), "nama pemesan");
     state.penerbangan.forEach(function (f, i) {
       var filled = f.maskapai || f.dari || f.ke || f.tanggal || String(f.nomor).trim();
       if (!filled && i > 0) return;
@@ -415,17 +378,9 @@
       if (!f.tanggal) bad(q("listTerbang", i, "tanggal"), "tanggal" + n);
     });
     state.penumpang.forEach(function (p, i) {
-      if (!String(p.nama).trim() && !p.harga && i > 0) return;
+      if (!String(p.nama).trim() && !String(p.tiket).trim() && i > 0) return;
       if (!String(p.nama).trim()) bad(q("listPax", i, "nama"), "nama penumpang " + (i + 1));
     });
-    if (desainId !== "sederhana") {
-      var h = E.hitung(state);
-      if (!h.subtotal) bad(q("listPax", 0, "harga"), "harga tiket");
-      if (state.status === "DP") {
-        if (!state.dp) bad($("#fDp"), "nominal DP");
-        else if (state.dp >= h.total) bad($("#fDp"), "nominal DP harus lebih kecil dari total");
-      }
-    }
     return errs;
   }
   function showErrors(errs) {
@@ -476,11 +431,6 @@
     return out;
   }
   function updateSummary(vm) {
-    var h = vm.angka;
-    $("#tSubtotal").textContent = E.rupiah(h.subtotal);
-    $("#tTotal").textContent = E.rupiah(h.total);
-    $("#tTerbilang").textContent = vm.ringkasan.terbilang;
-    $("#stubTotal").textContent = E.rupiah(h.total);
     $("#stubPax").textContent = vm.penumpang.length + " penumpang";
     var f = vm.penerbangan.filter(function (x) { return x.asal && x.tujuan; });
     var route = $("#stubRoute");
@@ -787,20 +737,12 @@
     var form = $("#notaForm");
     function onField(e) {
       var t = e.target;
-      if (t.name === "status") {
-        state.status = t.value;
-        $$("#segStatus label").forEach(function (l) { l.classList.toggle("on", $("input", l).checked); });
-        $("#fieldDp").hidden = state.status !== "DP";
-        clearInvalid($("#fDp"));
-        changed();
-        return;
-      }
       if (t.hasAttribute("data-bind")) return onBind(t);
       if (t.closest("#listTerbang")) return onFlight(t);
       if (t.closest("#listPax")) return onPax(t);
     }
     form.addEventListener("input", onField);
-    form.addEventListener("change", function (e) { if (e.target.tagName === "SELECT" || e.target.type === "radio") onField(e); });
+    form.addEventListener("change", function (e) { if (e.target.tagName === "SELECT") onField(e); });
     form.addEventListener("submit", function (e) { e.preventDefault(); });
 
     $("#listTerbang").addEventListener("click", function (e) {
@@ -1017,7 +959,6 @@
 
     $("#brandName").textContent = CFG.profil.nama || "Nota tiket";
     document.title = "Nota Tiket Pesawat" + (CFG.profil.nama ? " – " + CFG.profil.nama : "");
-    $("#fMetode").innerHTML = simpleOptions(CFG.metodeBayar);
     buildOptionCache();
     state = freshState();
     renderFlights();

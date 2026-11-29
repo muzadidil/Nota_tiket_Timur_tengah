@@ -74,16 +74,6 @@
               <label for="fPemesan">Nama pemesan</label>
               <input id="fPemesan" data-bind="pemesan.nama" data-wajib="Nama pemesan" placeholder="Nama sesuai identitas">
             </div>
-            <div class="grid g-2">
-              <div class="field">
-                <label for="fHp">No. HP / WhatsApp</label>
-                <input id="fHp" type="tel" inputmode="tel" data-bind="pemesan.hp" placeholder="0812 3456 7890">
-              </div>
-              <div class="field">
-                <label for="fEmail">Email <em>opsional</em></label>
-                <input id="fEmail" type="email" inputmode="email" data-bind="pemesan.email">
-              </div>
-            </div>
             <div class="field">
               <label for="fPnr">Kode booking (PNR)</label>
               <input id="fPnr" class="caps" data-bind="pnr" maxlength="12" spellcheck="false" placeholder="Contoh: K7XQ2M">
@@ -107,40 +97,6 @@
             </div>
           </fieldset>
 
-          <fieldset class="sec">
-            <legend>Pembayaran</legend>
-            <div class="grid g-2">
-              <div class="field">
-                <label for="fBiaya">Biaya layanan</label>
-                <div class="money"><span aria-hidden="true">Rp</span><input id="fBiaya" data-bind="biayaLayanan" data-money inputmode="numeric" placeholder="0"></div>
-              </div>
-              <div class="field">
-                <label for="fDiskon">Diskon</label>
-                <div class="money"><span aria-hidden="true">Rp</span><input id="fDiskon" data-bind="diskon" data-money inputmode="numeric" placeholder="0"></div>
-              </div>
-            </div>
-            <div class="field">
-              <label for="fMetode">Metode pembayaran</label>
-              <select id="fMetode" data-bind="metode"></select>
-            </div>
-            <div class="field">
-              <span class="label" id="lblStatus">Status pembayaran</span>
-              <div class="seg" id="segStatus" role="radiogroup" aria-labelledby="lblStatus"></div>
-            </div>
-            <div class="field" id="fieldDp" hidden>
-              <label for="fDp">Nominal DP</label>
-              <div class="money"><span aria-hidden="true">Rp</span><input id="fDp" data-bind="dp" data-money inputmode="numeric" placeholder="0"></div>
-            </div>
-            <div class="field">
-              <label for="fCatatan">Catatan <em>opsional</em></label>
-              <input id="fCatatan" data-bind="catatan" maxlength="90" placeholder="Tampil di bawah status pembayaran">
-            </div>
-            <div class="totals" aria-live="polite">
-              <div><span>Subtotal tiket</span><strong id="tSubtotal">Rp 0</strong></div>
-              <div class="grand"><span>Total bayar</span><strong id="tTotal">Rp 0</strong></div>
-              <p id="tTerbilang">Nol rupiah</p>
-            </div>
-          </fieldset>
         </form>
 
         <aside class="editor" id="editor" hidden aria-label="Atur posisi isian">
@@ -178,7 +134,6 @@
           <div class="stub-route" id="stubRoute">Rute belum diisi</div>
           <div class="stub-sum">
             <span id="stubPax">0 penumpang</span>
-            <strong id="stubTotal">Rp 0</strong>
           </div>
           <div class="stub-actions show-sm">
             <button type="button" class="btn btn-ghost" id="btnPratinjau">Pratinjau</button>
