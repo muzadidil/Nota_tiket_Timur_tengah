@@ -1,41 +1,69 @@
 # Nota Tiket Pesawat — tiket.zasha.online
 
-Aplikasi web untuk membuat **tiket pesawat format E-Ticket** (itinerary maskapai) dalam bentuk **PDF A4**, atau langsung dicetak ke printer.
-Tampilannya hitam-putih dengan huruf mesin ketik (Courier), tanpa kop usaha, hemat tinta untuk dicetak di kertas biasa.
-Blok penerbangan dan baris tiket yang tidak terpakai otomatis dirapatkan.
-Tanpa database dan tanpa server: semua berjalan di browser, cocok untuk GitHub Pages.
+Aplikasi web untuk agen tiket: menggabungkan penerbangan dari beberapa maskapai (dibeli lewat agen lain) menjadi **satu E-Ticket PDF A4** (format itinerary maskapai), atau langsung dicetak.
+Tampilannya hitam-putih dengan huruf mesin ketik (Courier), tanpa kop usaha.
+
+- **Semua data penerbangan dipilih dari daftar (dropdown)**: maskapai → nomor penerbangan → rute, jam, terminal, dan tipe pesawat terisi otomatis dari **data master**. Bagasi dan kelas juga dipilih dari daftar.
+- **Nota tersimpan di database** dengan **nomor urut per hari** (`ALF-261129-01`, `ALF-261129-02`, …), bisa dicari dan diubah lagi lewat **Riwayat**.
+- **Data master** (maskapai, bandara + terminal, nomor penerbangan) bisa ditambah/diubah lewat halaman **Master**.
+- Fokus rute: berangkat dari **Surabaya (Juanda, SUB)** lewat Kuala Lumpur, Singapura, Hong Kong, Guangzhou/Shenzhen, Brunei, Doha, Dubai, Abu Dhabi, Sharjah, Muscat, Bahrain, Kuwait, Istanbul, Kairo, Amman, ke kota besar dan kecil di Arab Saudi serta negara Teluk lain.
 
 ## Isi folder
 
 | File / folder | Fungsi |
 |---|---|
-| `index.html` | Halaman aplikasi |
-| `config.js` | **Data master**: daftar maskapai, bandara, kelas, bagasi, sapaan, pengaturan nota |
+| `index.html` | Form nota + pratinjau E-Ticket |
+| `riwayat.html` | Daftar nota tersimpan: cari, buka untuk diubah, hapus |
+| `master.html` | Kelola data master: penerbangan, maskapai, bandara |
+| `master-seed.js` | Data master awal hasil riset; dipakai **sekali** untuk mengisi database saat masih kosong |
+| `config.js` | Pengaturan tetap: awalan nomor nota, kelas, pilihan bagasi umum, sapaan |
 | `layout-sederhana.js` | Posisi isian, label, dan garis E-Ticket (milimeter) |
-| `assets/` | Tampilan dan logika aplikasi |
+| `assets/firebase.js` | Koneksi Firebase (login Google + Firestore) |
+| `assets/gate.js` | Layar login dan pemuatan data master (dipakai ketiga halaman) |
+| `assets/app.js`, `engine.js` | Logika form dan pembuat E-Ticket (SVG/PDF) |
+| `assets/riwayat.js`, `master.js` | Logika halaman Riwayat dan Master |
 | `fonts/` | Font Poppins untuk tampilan aplikasi (lisensi OFL, lihat `fonts/OFL.txt`) |
 | `vendor/pdf-lib.min.js` | Pustaka pembuat PDF (lisensi MIT) |
 | `CNAME` | Nama domain untuk GitHub Pages: `tiket.zasha.online` |
 
 ## Cara pakai
 
-1. Buka **https://tiket.zasha.online**.
-2. Isi **Nota**, **Pemesan**, **Penerbangan** (maks. 4 baris), dan **Penumpang** (maks. 8 orang).
-   Nomor nota dibuat otomatis (`ALF-TTBBHH-JJMM`) dan bisa diubah.
-   Pratinjau di kanan berubah langsung (di HP, tekan **Pratinjau**).
-3. Tekan **Unduh PDF**, atau **Cetak** untuk langsung ke printer. Di HP yang mendukung, tombol **Bagikan** bisa langsung mengirim PDF ke WhatsApp.
+1. Buka **https://tiket.zasha.online** dan tekan **Masuk dengan Google** (hanya akun admin yang diizinkan).
+2. Isi **Nota** (tanggal), **Pemesan** (nama, PNR utama), **Penerbangan** (maks. 4), dan **Penumpang** (maks. 8).
+   - Penerbangan: pilih **Maskapai**, lalu **No. penerbangan**. Penerbangan yang berangkat dari bandara tiba penerbangan sebelumnya muncul paling atas (*Lanjutan dari …*).
+   - Isi **Tanggal terbang**, **Kelas**, **Bagasi**. Terminal sudah terisi bila diketahui; bisa diganti dari daftar.
+   - **Kode booking maskapai** diisi bila tiap maskapai punya PNR sendiri (kosong = sama dengan PNR utama).
+   - Penumpang: isi **No. tiket per maskapai** sesuai resi asli (13 digit; kode 3 angka maskapai otomatis). Yang kosong tidak dicetak.
+3. Tekan **Simpan**, **Unduh PDF**, **Cetak**, atau **Bagikan**. Ketiga tombol terakhir otomatis menyimpan dulu, jadi setiap nota yang keluar pasti punya nomor dan tercatat.
+4. Untuk mengubah nota lama: **Riwayat** → **Buka** → ubah → **Simpan** (nomor tetap).
 
 Saat mencetak, pilih kertas **A4**, margin **Tidak ada/None**, skala **100%**, dan matikan **Header dan footer** bila pilihan itu muncul.
 
-Isian form tidak disimpan di mana pun; menutup atau memuat ulang halaman akan mengosongkan form.
+## Data master
 
-## Mengubah data master dan dropdown
+Halaman **Master** punya tiga tab:
 
-Semua ada di `config.js`. Di GitHub: buka file → ikon pensil (**Edit**) → ubah teks di antara tanda kutip → **Commit changes**.
-Situs akan diperbarui dalam 1–2 menit (tekan Ctrl+F5 bila masih tampil versi lama).
+- **Penerbangan**: nomor, rute, jam lokal berangkat/tiba, tiba +hari (dihitung otomatis dari zona waktu), terminal, tipe pesawat. Penerbangan yang belum ada **ditambahkan di sini dulu**, lalu langsung bisa dipilih di form.
+- **Maskapai**: kode IATA, nama, **kode tiket 3 angka** (awal nomor tiket, mis. Qatar Airways 157), kelompok, dan pilihan bagasi khusus (kosong = daftar umum dari `config.js`).
+- **Bandara**: kode, kota, negara, nama bandara, daftar terminal, zona waktu.
 
-- **Maskapai / bandara**: tambahkan baris baru dengan format yang sama. Bandara ditulis di tiket seperti `KOTA, NEGARA (NAMA BANDARA), TERMINAL 2`, jadi isi `kota`, `negara` (kode 2 huruf, misalnya SA), dan `nama`. Terminal diisi per penerbangan di form. Di form juga tersedia pilihan **Lainnya (ketik sendiri)**.
-- **Nama usaha** (`profil.nama`) tampil di judul aplikasi. Bagian `profil` lainnya, `rekening`, dan `syarat` tidak dicetak di E-Ticket.
+Mengubah/menghapus data master **tidak mengubah nota lama**: setiap nota menyimpan salinan data penerbangannya sendiri.
+
+Sumber data awal (`master-seed.js`, 29 Nov 2026):
+
+- Jadwal dan tipe pesawat: halaman jadwal publik **Airpaz** per maskapai per rute (penerbangan codeshare tidak dimasukkan).
+- Kode tiket 3 angka: **Wikidata** properti P5703 (*airline accounting code*). flyadeal tidak tercatat, jadi dikosongkan.
+- Terminal: artikel **Wikipedia** masing-masing bandara (mis. Riyadh: Saudia T2 internasional/T4 domestik, flynas & flyadeal T1/T3, maskapai asing T5; Dubai: Emirates T3, flydubai T2; Kuala Lumpur: grup AirAsia T2; Kairo: EgyptAir T3; Abu Dhabi: Terminal A).
+
+Jadwal maskapai berubah per musim. Bila jam atau tipe pesawat di resi asli berbeda, ubah penerbangan itu di **Master**.
+
+## Database (Firebase)
+
+- Project Firebase `nota-tiket-timur-tengah`, paket gratis Spark. Firestore lokasi `asia-southeast2` (Jakarta).
+- Login: Google. Akses baca/tulis dibatasi **Rules** Firestore ke email admin (diatur di Firebase Console → Firestore → Rules).
+- Koleksi: `master/maskapai`, `master/bandara`, `master/penerbangan` (masing-masing satu dokumen `{ daftar: [...] }`) dan `nota/{nomor}`.
+- `apiKey` di `assets/firebase.js` memang boleh terlihat publik; yang melindungi data adalah Rules.
+- Untuk menambah admin: tambahkan email ke daftar di Rules (`request.auth.token.email in [...]`) lalu **Publish**.
 
 ## Mengatur posisi isian
 
@@ -75,10 +103,10 @@ Jalankan server lokal di folder ini, misalnya:
 python -m http.server 8000
 ```
 
-lalu buka `http://localhost:8000`. Bisa juga memakai ekstensi *Live Server* di VS Code.
+lalu buka `http://localhost:8000`. Bisa juga memakai ekstensi *Live Server* di VS Code. Login Google di `localhost` diizinkan Firebase secara bawaan.
 
 ## Catatan
 
-- Situs GitHub Pages bersifat publik: siapa pun yang mengetahui alamatnya bisa membuka aplikasi ini. Halaman sudah diberi tanda agar tidak diindeks mesin pencari, tetapi jangan sebarkan alamatnya ke luar tim.
+- Halaman situs bersifat publik, tetapi data nota dan master hanya bisa dibaca/diubah setelah login dengan akun admin. Halaman diberi tanda agar tidak diindeks mesin pencari.
 - Alamat, telepon, dan rekening di `config.js` masih contoh. Ganti dengan data usaha yang sebenarnya sebelum dipakai.
 - Teks pada nota memakai huruf Latin (bahasa Indonesia aman). Karakter di luar itu, misalnya aksara non-Latin, akan diganti tanda tanya.

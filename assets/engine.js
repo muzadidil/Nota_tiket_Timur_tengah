@@ -380,14 +380,7 @@
     return surname + "/" + given + (title ? " " + title : "");
   }
 
-  var TIKET_PREFIX = {
-    "MH": "232", "QR": "157", "SV": "065", "GA": "126", "JT": "990",
-    "ID": "938", "QG": "888", "QZ": "084", "AK": "807", "D7": "843",
-    "SQ": "618", "TR": "668", "BI": "672", "EK": "176", "EY": "607",
-    "FZ": "141", "WY": "910", "GF": "072", "KU": "229", "RJ": "078",
-    "MS": "077", "TK": "235", "XY": "593", "F3": "610"
-  };
-
+  // Zona waktu cadangan bila data master bandara belum punya "tz".
   var TZ_AIRPORT = {
     "SUB": 7, "CGK": 7, "KJT": 7, "SOC": 7, "YIA": 7, "SRG": 7, "KNO": 7,
     "BTJ": 7, "PDG": 7, "PKU": 7, "BTH": 7, "PLM": 7,
@@ -402,42 +395,36 @@
   };
   var TZ_COUNTRY = { "ID": 7, "MY": 8, "SG": 8, "BN": 8, "CN": 8, "SA": 3, "QA": 3, "AE": 4, "OM": 4, "KW": 3, "EG": 3, "TR": 3 };
 
-  function hitungDurasi(jb, jt, dari, ke, lewatHari) {
+  function zonaWaktu(b) {
+    if (b.tz != null && b.tz !== "" && isFinite(Number(b.tz))) return Number(b.tz);
+    if (TZ_AIRPORT[b.kode] != null) return TZ_AIRPORT[b.kode];
+    return TZ_COUNTRY[b.negara] != null ? TZ_COUNTRY[b.negara] : null;
+  }
+  /** Lama terbang "HH:MM" dari jam lokal berangkat/tiba + zona waktu kedua bandara. Kosong bila tidak bisa dihitung. */
+  function hitungDurasi(jb, jt, dari, ke, plusHari) {
     jb = str(jb); jt = str(jt);
-    if (!jb || !jt) return "02:00";
+    if (!jb || !jt) return "";
     var b = jb.split(":").map(Number);
     var t = jt.split(":").map(Number);
-    if (isNaN(b[0]) || isNaN(b[1]) || isNaN(t[0]) || isNaN(t[1])) return "02:00";
-    var tzD = TZ_AIRPORT[dari.kode] != null ? TZ_AIRPORT[dari.kode] : (TZ_COUNTRY[dari.negara] != null ? TZ_COUNTRY[dari.negara] : 7);
-    var tzK = TZ_AIRPORT[ke.kode] != null ? TZ_AIRPORT[ke.kode] : (TZ_COUNTRY[ke.negara] != null ? TZ_COUNTRY[ke.negara] : tzD);
-
+    if (isNaN(b[0]) || isNaN(b[1]) || isNaN(t[0]) || isNaN(t[1])) return "";
+    var tzD = zonaWaktu(dari), tzK = zonaWaktu(ke);
+    if (tzD == null || tzK == null) return "";
     var mB = (b[0] * 60 + b[1]) - Math.round(tzD * 60);
-    var mT = (t[0] * 60 + t[1]) - Math.round(tzK * 60);
+    var mT = (t[0] * 60 + t[1]) - Math.round(tzK * 60) + (plusHari || 0) * 24 * 60;
     var diff = mT - mB;
-    if (diff <= 30 || lewatHari) diff += 24 * 60;
-    while (diff > 24 * 60) diff -= 24 * 60;
+    if (diff <= 0) return "";
     var jam = Math.floor(diff / 60);
     var mnt = diff % 60;
     return (jam < 10 ? "0" : "") + jam + ":" + (mnt < 10 ? "0" : "") + mnt;
   }
-
-  function autoEquipment(mKode, dari, ke) {
-    mKode = str(mKode).toUpperCase();
-    if (mKode === "MH") {
-      return (ke.kode === "JED" || dari.kode === "JED" || ke.kode === "MED" || dari.kode === "MED" || dari.kode === "DOH" || ke.kode === "DOH") ? "AIRBUS A330-300" : "BOEING 737 MAX 8";
-    }
-    if (mKode === "QR") return "AIRBUS A330-300";
-    if (mKode === "SV") return "BOEING 777-300ER";
-    if (mKode === "EK") return "BOEING 777-300ER";
-    if (mKode === "EY") return "BOEING 787-9";
-    if (mKode === "GA") return (ke.kode === "JED" || dari.kode === "JED") ? "BOEING 777-300ER" : "AIRBUS A330-300";
-    if (mKode === "JT") return "AIRBUS A330-900NEO";
-    if (mKode === "ID" || mKode === "OD") return "BOEING 737-800";
-    if (mKode === "QG" || mKode === "QZ" || mKode === "AK") return "AIRBUS A320";
-    if (mKode === "SQ") return "BOEING 787-10";
-    if (mKode === "TR") return "BOEING 787-8";
-    if (mKode === "XY") return "AIRBUS A320NEO";
-    return "BOEING 737-800";
+  /** "Kabin 7 kg" -> "7 KG CABIN", "2 x 23 kg" -> "2 X 23 KG", "Tanpa bagasi" -> "NIL" */
+  function bagasiTiket(b) {
+    b = str(b);
+    if (!b) return "";
+    if (/^tanpa/i.test(b)) return "NIL";
+    var kabin = /kabin/i.test(b);
+    var s = b.replace(/kabin/ig, "").replace(/\s+/g, " ").trim().toUpperCase();
+    return kabin ? s + " CABIN" : s;
   }
 
   function formatKelasTiket(kelas) {
@@ -455,10 +442,17 @@
   var WARNA_STATUS = { "LUNAS": "#1E7B4F", "DP": "#A86A00", "BELUM LUNAS": "#B3261E" };
   var LABEL_STATUS = { "LUNAS": "LUNAS", "DP": "DP (uang muka)", "BELUM LUNAS": "BELUM LUNAS" };
 
+  /** Daftar maskapai/bandara boleh berbentuk datar [{kode,...}] atau dikelompokkan [{grup, daftar:[...]}]. */
   function indexConfig(cfg) {
     var idx = { maskapai: {}, bandara: {} };
-    (cfg.maskapai || []).forEach(function (g) { (g.daftar || []).forEach(function (m) { idx.maskapai[m.kode] = m; }); });
-    (cfg.bandara || []).forEach(function (g) { (g.daftar || []).forEach(function (b) { idx.bandara[b.kode] = b; }); });
+    function isi(list, target) {
+      (list || []).forEach(function (x) {
+        if (x && x.daftar) isi(x.daftar, target);
+        else if (x && x.kode) target[x.kode] = x;
+      });
+    }
+    isi(cfg.maskapai, idx.maskapai);
+    isi(cfg.bandara, idx.bandara);
     return idx;
   }
 
@@ -478,13 +472,20 @@
     return t ? "Tiba " + T : "";
   }
 
+  /** "2" -> "Terminal 2", "A" -> "Terminal A", "North" -> "North Terminal" */
+  function namaTerminal(t) {
+    t = str(t);
+    if (!t) return "";
+    if (/terminal/i.test(t)) return t;
+    return /^(\d+[a-z]?|[a-z])$/i.test(t) ? "Terminal " + t.toUpperCase() : t + " Terminal";
+  }
   /** "Surabaya, ID (Juanda), Terminal 2" — gaya penulisan tiket */
   function bandaraLengkap(b, t) {
     var s = b.kota || b.kode || "";
     if (!s) return "";
     if (b.negara) s += ", " + b.negara;
     if (b.nama) s += " (" + b.nama + ")";
-    if (t) s += ", Terminal " + t;
+    if (t) s += ", " + namaTerminal(t);
     return s;
   }
 
@@ -515,10 +516,11 @@
     function bandara(kode, lain) {
       if (kode === LAIN) return { kode: str(lain.kode).toUpperCase(), kota: str(lain.kota), negara: str(lain.negara).toUpperCase(), nama: str(lain.nama) };
       var b = idx.bandara[kode];
-      return b ? { kode: b.kode, kota: b.kota || "", negara: b.negara || "", nama: b.nama || "" } : { kode: str(kode).toUpperCase(), kota: "", negara: "", nama: "" };
+      return b ? { kode: b.kode, kota: b.kota || "", negara: b.negara || "", nama: b.nama || "", tz: b.tz }
+        : { kode: str(kode).toUpperCase(), kota: "", negara: "", nama: "" };
     }
 
-    var pnrCode = str(state.pnr).toUpperCase() || "PENDING";
+    var pnrUtama = str(state.pnr).toUpperCase();
 
     var penerbangan = (state.penerbangan || []).filter(flightFilled).map(function (f, i) {
       var dari = bandara(f.dari, { kode: f.dariKode, kota: f.dariKota, negara: f.dariNegara, nama: f.dariBandara });
@@ -529,17 +531,19 @@
         var matchK = str(f.nomor).match(/^([A-Za-z0-9]{2})/);
         if (matchK) maskapaiKode = matchK[1].toUpperCase();
       }
-      var jb = str(f.berangkat), jt = str(f.tiba), lewatHari = !!(jb && jt && jt < jb);
+      var jb = str(f.berangkat), jt = str(f.tiba);
+      // plusHari dari data master; data lama tanpa plusHari: tiba lebih awal dari berangkat = besok
+      var plus = f.plusHari != null && f.plusHari !== "" ? Math.max(0, Math.round(Number(f.plusHari) || 0)) : (jb && jt && jt < jb ? 1 : 0);
       var tD = terminal(f.terminalDari), tK = terminal(f.terminalKe);
-      var tglB = tanggalBulan(f.tanggal);
-      var tglT = f.tanggal ? tanggalBulan(lewatHari ? geserTanggal(f.tanggal, 1) : f.tanggal) : "";
-      var tglBEn = tanggalBulanEn(f.tanggal);
-      var tglTEn = f.tanggal ? tanggalBulanEn(lewatHari ? geserTanggal(f.tanggal, 1) : f.tanggal) : "";
+      var tglTiba = f.tanggal && plus ? geserTanggal(f.tanggal, plus) : f.tanggal;
+      var tglB = tanggalBulan(f.tanggal), tglT = tglTiba ? tanggalBulan(tglTiba) : "";
+      var tglBEn = tanggalBulanEn(f.tanggal), tglTEn = tglTiba ? tanggalBulanEn(tglTiba) : "";
 
-      var durasiStr = hitungDurasi(jb, jt, dari, ke, lewatHari);
+      var durasiStr = hitungDurasi(jb, jt, dari, ke, plus);
       var nonStopRute = (dari.kota && ke.kota) ? (dari.kota + " TO " + ke.kota).toUpperCase() : "";
       var aircraftOwner = (m.nama ? m.nama + (maskapaiKode ? ", " + maskapaiKode : "") : "").toUpperCase();
-      var equipment = str(f.pesawat) || autoEquipment(maskapaiKode, dari, ke);
+      var pnrF = str(f.pnr).toUpperCase() || pnrUtama;
+      var bag = bagasiTiket(f.bagasi);
 
       return {
         asal: dari.kode, tujuan: ke.kode, kotaAsal: dari.kota, kotaTujuan: ke.kota,
@@ -557,15 +561,20 @@
         hariTanggalEn: hariTanggalEn(f.tanggal),
         waktuBerangkatEn: [tglBEn, jb].filter(Boolean).join("  "),
         waktuTibaEn: jt ? [tglTEn, jt].filter(Boolean).join("  ") : "",
-        flightBookingRef: (maskapaiKode || "MH") + "/" + pnrCode,
+        flightBookingRef: maskapaiKode && pnrF ? maskapaiKode + "/" + pnrF : pnrF,
         reservationConfirmed: "RESERVATION CONFIRMED, " + formatKelasTiket(f.kelas),
-        durationLabel: "DURATION: " + durasiStr,
+        durationLabel: durasiStr ? "DURATION: " + durasiStr : "",
         meal: "MEAL",
+        bagasiLabel: bag ? "BAGGAGE: " + bag : "",
         nonStopRute: nonStopRute,
         aircraftOwner: aircraftOwner,
-        equipment: equipment.toUpperCase()
+        equipment: str(f.pesawat).toUpperCase()
       };
     });
+
+    // urutan maskapai di rute (untuk daftar nomor tiket per maskapai)
+    var kodeRute = [];
+    penerbangan.forEach(function (f) { if (f.maskapaiKode && kodeRute.indexOf(f.maskapaiKode) < 0) kodeRute.push(f.maskapaiKode); });
 
     var penumpang = (state.penumpang || []).filter(paxFilled).map(function (x, i) {
       var sapaan = str(x.sapaan);
@@ -574,44 +583,36 @@
         no: String(i + 1),
         nama: (sapaan ? sapaan + " " : "") + str(x.nama),
         namaTiket: namaTiket,
-        tipe: str(x.tipe), tiket: str(x.tiket), harga: rupiah(num(x.harga)), hargaAngka: angka(num(x.harga))
+        tipe: str(x.tipe), tiketRaw: x.tiket, harga: rupiah(num(x.harga)), hargaAngka: angka(num(x.harga))
       };
     });
 
     var firstF = penerbangan[0];
-    var mainAirline = str(state.maskapaiAtas) || (firstF && firstF.maskapai) || "MALAYSIA AIRLINES";
-    var originCity = (firstF && firstF.kotaAsal) || str(p.kota) || "SURABAYA";
-    var officeCity = str(state.kantorAtas) || (originCity.toUpperCase() + " RES N TKTG");
+    var atas = str(state.maskapaiAtas);
+    var mainAirline = (idx.maskapai[atas] && idx.maskapai[atas].nama) || atas || (firstF && firstF.maskapai) || "";
+    var originCity = (firstF && firstF.kotaAsal) || "";
+    var officeCity = str(state.kantorAtas) || (originCity ? originCity.toUpperCase() + " RES N TKTG" : "");
     var dateEn = tanggalEn(state.tanggal);
     var paxTopList = penumpang.map(function (px) { return px.namaTiket; }).filter(Boolean);
-    if (!paxTopList.length && state.pemesan && state.pemesan.nama) {
-      var defSapaan = (state.penumpang && state.penumpang[0] && state.penumpang[0].sapaan) || "";
-      paxTopList = [formatNamaTiket(state.pemesan.nama, defSapaan)];
-    }
-    if (!paxTopList.length) paxTopList = ["MANIN/ROKAYAH BT ROHMAN MRS"];
 
-    var mainKode = (firstF && firstF.maskapaiKode) || "MH";
-    var tktPrefix = TIKET_PREFIX[mainKode] || "232";
-    var tiketList = penumpang.map(function (px) {
-      var raw = str(px.tiket).replace(/[^0-9]/g, "");
-      var tStr = "";
-      if (raw.length >= 10) {
-        if (raw.startsWith(tktPrefix)) tStr = tktPrefix + " " + raw.slice(tktPrefix.length);
-        else tStr = tktPrefix + " " + raw;
-      } else if (raw) {
-        tStr = tktPrefix + " " + raw;
-      } else {
-        tStr = tktPrefix + " 5899282788";
-      }
-      return {
-        tiketLengkap: "TICKET: " + mainKode + "/ETKT " + tStr + " FOR " + px.namaTiket
-      };
-    });
-    if (!tiketList.length) {
-      tiketList = [{
-        tiketLengkap: "TICKET: " + mainKode + "/ETKT " + tktPrefix + " 5899282788 FOR " + paxTopList[0]
-      }];
+    /** nomor tiket 13 digit -> "157 1234567890" (kode maskapai dari data master) */
+    function nomorTiket(kode, raw) {
+      var digit = str(raw).replace(/[^0-9]/g, "");
+      if (!digit) return "";
+      var prefix = str(idx.maskapai[kode] && idx.maskapai[kode].prefix);
+      if (prefix && digit.length > 10 && digit.indexOf(prefix) === 0) digit = digit.slice(prefix.length);
+      return prefix ? prefix + " " + digit : digit;
     }
+    var tiketList = [];
+    penumpang.forEach(function (px) {
+      var t = px.tiketRaw;
+      kodeRute.forEach(function (kode, k) {
+        // data lama: satu nomor tiket (string) = tiket maskapai pertama
+        var raw = t && typeof t === "object" ? t[kode] : (k === 0 ? t : "");
+        var n = nomorTiket(kode, raw);
+        if (n) tiketList.push({ tiketLengkap: "TICKET: " + kode + "/ETKT " + n + " FOR " + px.namaTiket });
+      });
+    });
 
     var kodeStatus = str(state.status);
     var ket = [];

@@ -25,9 +25,11 @@
         </div>
       </div>
       <nav class="actions" aria-label="Aksi">
-        <button type="button" class="btn btn-ghost" id="btnContoh">Isi contoh</button>
-        <button type="button" class="btn btn-ghost" id="btnKosongkan">Kosongkan</button>
+        <a class="btn btn-ghost" href="riwayat.html">Riwayat</a>
+        <a class="btn btn-ghost hide-sm" href="master.html">Master</a>
+        <button type="button" class="btn btn-ghost" id="btnNotaBaru">Nota baru</button>
         <button type="button" class="btn btn-ghost hide-sm" id="btnAtur" aria-pressed="false">Atur posisi</button>
+        <button type="button" class="btn btn-line hide-sm" id="btnSimpan">Simpan</button>
         <button type="button" class="btn btn-line hide-sm" id="btnBagikan" hidden>Bagikan</button>
         <button type="button" class="btn btn-secondary hide-sm" id="btnCetak">Cetak</button>
         <button type="button" class="btn btn-primary hide-sm" id="btnUnduh">Unduh PDF</button>
@@ -44,12 +46,7 @@
             <div class="grid g-nota">
               <div class="field">
                 <label for="fNomor">Nomor nota</label>
-                <div class="with-btn">
-                  <input id="fNomor" data-bind="nomor" spellcheck="false">
-                  <button type="button" class="icon-btn" id="btnNomorBaru" title="Buat nomor baru" aria-label="Buat nomor nota baru">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4.5h-4.5"/></svg>
-                  </button>
-                </div>
+                <input id="fNomor" readonly tabindex="-1" placeholder="Otomatis saat disimpan">
               </div>
               <div class="field">
                 <label for="fTanggal">Tanggal nota</label>
@@ -59,7 +56,7 @@
             <div class="grid g-2">
               <div class="field">
                 <label for="fMaskapaiAtas">Header maskapai <em>opsional</em></label>
-                <input id="fMaskapaiAtas" class="caps" data-bind="maskapaiAtas" spellcheck="false" placeholder="Otomatis dari Penerbangan 1">
+                <select id="fMaskapaiAtas" data-bind="maskapaiAtas"></select>
               </div>
               <div class="field">
                 <label for="fKantorAtas">Kantor reservasi <em>opsional</em></label>
@@ -137,6 +134,7 @@
           </div>
           <div class="stub-actions show-sm">
             <button type="button" class="btn btn-ghost" id="btnPratinjau">Pratinjau</button>
+            <button type="button" class="btn btn-line" id="btnSimpanSm">Simpan</button>
             <button type="button" class="btn btn-secondary" id="btnBagikanSm" hidden>Bagikan</button>
             <button type="button" class="btn btn-primary" id="btnUnduhSm">Unduh PDF</button>
           </div>
@@ -171,10 +169,13 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="boot" id="boot"><p>Memuat aplikasi nota&hellip;</p></div>
 
+  <script>window.notaDBReady = new Promise(function (r) { window.__notaDBResolve = r; });</script>
+  <script type="module" src="assets/firebase.js"></script>
   <script src="vendor/pdf-lib.min.js"></script>
   <script src="config.js"></script>
   <script src="layout-sederhana.js"></script>
   <script src="assets/engine.js"></script>
+  <script src="assets/gate.js"></script>
   <script src="assets/app.js"></script>
 </body>
 </html>

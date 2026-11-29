@@ -1,7 +1,8 @@
 /* ==========================================================================
    Nota Tiket — logika aplikasi
-   Form isian, pratinjau langsung, unduh/bagikan PDF, mode "Atur posisi".
-   Tidak memakai database: data master dari config.js, posisi dari layout-sederhana.js.
+   Form isian, pratinjau langsung, simpan ke database, unduh/bagikan PDF, mode "Atur posisi".
+   Data master (maskapai, bandara, penerbangan) dan nota tersimpan di Firestore (assets/firebase.js);
+   posisi isian dari layout-sederhana.js.
    ========================================================================== */
 (function () {
   "use strict";
@@ -9,18 +10,16 @@
   var E = window.NotaEngine;
   var PDFLib = window.PDFLib;
   var CFG = window.NOTA_CONFIG;
-  var LAIN = "__lain";
   var KUNCI_DESAIN = "notaTiket.desain";
 
   var ICON_PLANE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22.6 12C22.6 11.2 21.8 10.9 20.6 10.9L15.2 10.9L9.6 3.4L7.4 3.4L10.4 10.9L5.4 10.9L3.4 7.6L1.9 7.6L2.9 11.3L1.4 12L2.9 12.7L1.9 16.4L3.4 16.4L5.4 13.1L10.4 13.1L7.4 20.6L9.6 20.6L15.2 13.1L20.6 13.1C21.8 13.1 22.6 12.8 22.6 12Z"/></svg>';
   var ICON_X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
-  var ICON_SWAP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h15.5L16 5M20 15.5H4.5L8 19"/></svg>';
   var TIPE_DARI_SAPAAN = { "Tn.": "Dewasa", "Ny.": "Dewasa", "Nn.": "Dewasa", "An.": "Anak", "Bayi": "Bayi" };
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 
-  var IDX, MAX_F, MAX_P;
+  var IDX, MAX_F, MAX_P, DB;
   var state;
   // DS: semua desain nota (berwarna, sederhana, ...). D() = desain yang sedang dipakai.
   var DS = {}, DLIST = [], desainId = "";
@@ -35,11 +34,10 @@
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function isoDate(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
   function todayISO() { return isoDate(new Date()); }
-  function addDaysISO(n) { var d = new Date(); d.setDate(d.getDate() + n); return isoDate(d); }
-  function autoNomor() {
-    var d = new Date();
-    return (CFG.nota.prefix || "NT") + "-" + String(d.getFullYear()).slice(2) + pad(d.getMonth() + 1) + pad(d.getDate()) +
-      "-" + pad(d.getHours()) + pad(d.getMinutes());
+  function addDays(iso, n) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+    if (!m) return iso;
+    return isoDate(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + n));
   }
   function esc(s) {
     return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -79,58 +77,109 @@
   /* ------------------------------------------------------------ state awal */
   function newFlight() {
     return {
-      maskapai: "", maskapaiLain: "", nomor: "",
-      dari: "", dariKode: "", dariKota: "", dariNegara: "", dariBandara: "", terminalDari: "",
-      ke: "", keKode: "", keKota: "", keNegara: "", keBandara: "", terminalKe: "",
-      tanggal: "", berangkat: "", tiba: "", kelas: CFG.kelas[0] || "", bagasi: "", pesawat: ""
+      idPenerbangan: "", maskapai: "", nomor: "", dari: "", ke: "", terminalDari: "", terminalKe: "",
+      tanggal: "", berangkat: "", tiba: "", plusHari: 0, kelas: CFG.kelas[0] || "", bagasi: "", pesawat: "", pnr: ""
     };
   }
-  // pasangan isian asal <-> tujuan, dipakai saat menukar rute / membuat rute pulang
-  var PASANGAN = [["dari", "ke"], ["dariKode", "keKode"], ["dariKota", "keKota"], ["dariNegara", "keNegara"],
-    ["dariBandara", "keBandara"], ["terminalDari", "terminalKe"]];
-  function newPax() { return { sapaan: CFG.sapaan[0] || "", nama: "", tipe: CFG.tipePenumpang[0] || "", tiket: "" }; }
+  function newPax() { return { sapaan: CFG.sapaan[0] || "", nama: "", tipe: CFG.tipePenumpang[0] || "", tiket: {} }; }
   function freshState() {
     return {
-      nomor: autoNomor(), tanggal: todayISO(),
+      nomor: "", tanggal: todayISO(),
       maskapaiAtas: "", kantorAtas: "",
       pemesan: { nama: "" }, pnr: "",
       penerbangan: [newFlight()], penumpang: [newPax()]
     };
   }
-  function sampleState() {
+  /** isian dari database -> bentuk state form (data lama ikut disesuaikan) */
+  function stateFromDoc(d) {
     var s = freshState();
-    s.tanggal = "2026-10-16";
-    s.pemesan = { nama: "MANIN/ROKAYAH BT ROHMAN MRS" };
-    s.pnr = "FD7B5U";
-    // contoh rute Timur Tengah sesuai tiket: Surabaya - Kuala Lumpur - Doha - Hail
-    s.penerbangan = [
-      Object.assign(newFlight(), { maskapai: "MH", nomor: "MH 872", dari: "SUB", ke: "KUL", terminalDari: "2", terminalKe: "1", tanggal: "2026-10-18", berangkat: "15:50", tiba: "19:30", kelas: "Ekonomi", bagasi: "30 kg", pesawat: "BOEING 737 MAX 8" }),
-      Object.assign(newFlight(), { maskapai: "QR", nomor: "QR 4992", dari: "KUL", ke: "DOH", terminalDari: "1", terminalKe: "", tanggal: "2026-10-19", berangkat: "03:10", tiba: "05:45", kelas: "Ekonomi", bagasi: "30 kg", pesawat: "AIRBUS A330-300" }),
-      Object.assign(newFlight(), { maskapai: "QR", nomor: "QR 1228", dari: "DOH", ke: "HAS", terminalDari: "", terminalKe: "", tanggal: "2026-10-19", berangkat: "14:25", tiba: "16:35", kelas: "Ekonomi", bagasi: "30 kg", pesawat: "AIRBUS A330-300" })
-    ];
-    s.penumpang = [
-      { sapaan: "Ny.", nama: "MANIN/ROKAYAH BT ROHMAN MRS", tipe: "Dewasa", tiket: "232 5899282788" }
-    ];
+    ["nomor", "tanggal", "maskapaiAtas", "kantorAtas", "pnr"].forEach(function (k) { if (d[k] != null) s[k] = d[k]; });
+    s.pemesan = { nama: (d.pemesan && d.pemesan.nama) || "" };
+    if (d.penerbangan && d.penerbangan.length) s.penerbangan = d.penerbangan.map(function (f) { return Object.assign(newFlight(), f); });
+    if (d.penumpang && d.penumpang.length) {
+      s.penumpang = d.penumpang.map(function (p) {
+        var x = Object.assign(newPax(), p);
+        if (typeof x.tiket === "string") {
+          // data lama: satu nomor tiket = tiket maskapai penerbangan pertama
+          var k = s.penerbangan[0] && s.penerbangan[0].maskapai, t = {};
+          if (k && x.tiket) t[k] = x.tiket;
+          x.tiket = t;
+        }
+        x.tiket = x.tiket || {};
+        return x;
+      });
+    }
+    return s;
+  }
+  /** data yang disimpan ke database */
+  function stateToDoc() {
+    var s = clone(state);
+    s.penumpang = s.penumpang.filter(function (p, i) { return i === 0 || String(p.nama).trim(); });
+    s.penerbangan = s.penerbangan.filter(function (f, i) { return i === 0 || f.idPenerbangan || f.maskapai; });
+    var vm = E.buildViewModel(state, CFG, IDX);
+    // ringkasan untuk halaman Riwayat (pencarian & daftar)
+    var f = vm.penerbangan;
+    s.ringkas = {
+      rute: f.map(function (x) { return x.asal; }).concat(f.length ? [f[f.length - 1].tujuan] : []).join("-"),
+      maskapai: rutePerMaskapai(),
+      penumpang: vm.penumpang.map(function (p) { return p.namaTiket; }),
+      berangkat: (state.penerbangan[0] && state.penerbangan[0].tanggal) || ""
+    };
     return s;
   }
   function hasData() {
     return !!(state.pemesan.nama || state.pnr ||
-      state.penerbangan.some(function (f) { return f.maskapai || f.dari || f.ke || f.tanggal; }) ||
-      state.penumpang.some(function (p) { return p.nama || p.tiket; }));
+      state.penerbangan.some(function (f) { return f.maskapai || f.idPenerbangan || f.tanggal; }) ||
+      state.penumpang.some(function (p) { return p.nama; }));
+  }
+
+  /* ------------------------------------------------------------- data master */
+  var MASTER = { maskapai: [], bandara: [], penerbangan: [] };
+  var FLIGHT = {}, FLIGHTS_BY = {};
+  function setMaster(m) {
+    MASTER = { maskapai: m.maskapai || [], bandara: m.bandara || [], penerbangan: m.penerbangan || [] };
+    CFG.maskapai = MASTER.maskapai;
+    CFG.bandara = MASTER.bandara;
+    IDX = E.indexConfig(CFG);
+    FLIGHT = {}; FLIGHTS_BY = {};
+    MASTER.penerbangan.forEach(function (f) {
+      FLIGHT[f.id] = f;
+      (FLIGHTS_BY[f.maskapai] = FLIGHTS_BY[f.maskapai] || []).push(f);
+    });
+    Object.keys(FLIGHTS_BY).forEach(function (k) {
+      FLIGHTS_BY[k].sort(function (a, b) {
+        return (a.dari + a.ke).localeCompare(b.dari + b.ke) || String(a.berangkat).localeCompare(String(b.berangkat));
+      });
+    });
+    buildOptionCache();
+  }
+  function bandaraNama(kode) {
+    var b = IDX.bandara[kode];
+    return b ? b.kode + " " + b.kota : kode;
+  }
+  function bagasiMaskapai(kode) {
+    var m = IDX.maskapai[kode];
+    return m && m.bagasi && m.bagasi.length ? m.bagasi : CFG.bagasi;
+  }
+  /** kode maskapai di rute, urut kemunculan (untuk nomor tiket per maskapai) */
+  function rutePerMaskapai() {
+    var out = [];
+    state.penerbangan.forEach(function (f) { if (f.maskapai && out.indexOf(f.maskapai) < 0) out.push(f.maskapai); });
+    return out;
   }
 
   /* ------------------------------------------------------------- dropdown */
   function buildOptionCache() {
-    OPT.maskapai = (CFG.maskapai || []).map(function (g) {
-      return '<optgroup label="' + esc(g.grup) + '">' + g.daftar.map(function (m) {
-        return '<option value="' + esc(m.kode) + '">' + esc(m.nama) + " (" + esc(m.kode) + ")</option>";
-      }).join("") + "</optgroup>";
-    }).join("");
-    // kode dulu agar tetap terlihat saat teks terpotong, lalu gaya tiket: Kota, NEGARA (Bandara)
-    OPT.bandara = (CFG.bandara || []).map(function (g) {
-      return '<optgroup label="' + esc(g.grup) + '">' + g.daftar.map(function (b) {
-        return '<option value="' + esc(b.kode) + '">' + esc(b.kode) + " – " + esc(b.kota) + (b.negara ? ", " + esc(b.negara) : "") +
-          (b.nama ? " (" + esc(b.nama) + ")" : "") + "</option>";
+    var grup = {}, urut = [];
+    MASTER.maskapai.slice().sort(function (a, b) { return String(a.nama).localeCompare(String(b.nama)); }).forEach(function (m) {
+      var g = m.grup || "Lainnya";
+      if (!grup[g]) { grup[g] = []; urut.push(g); }
+      grup[g].push(m);
+    });
+    OPT.maskapai = urut.map(function (g) {
+      return '<optgroup label="' + esc(g) + '">' + grup[g].map(function (m) {
+        var n = (FLIGHTS_BY[m.kode] || []).length;
+        return '<option value="' + esc(m.kode) + '">' + esc(m.nama) + " (" + esc(m.kode) + ")" + (n ? "" : " – belum ada penerbangan") + "</option>";
       }).join("") + "</optgroup>";
     }).join("");
   }
@@ -138,9 +187,9 @@
     return (placeholder ? '<option value="">' + esc(placeholder) + "</option>" : "") +
       list.map(function (v) { return '<option value="' + esc(v) + '">' + esc(v) + "</option>"; }).join("");
   }
-  function selectHtml(id, field, inner, value) {
+  function selectHtml(id, field, inner, value, extra) {
     // value dipasang setelah render (lihat applyValues) agar aman untuk teks apa pun
-    return '<select id="' + id + '" data-f="' + field + '" data-v="' + esc(value || "") + '">' + inner + "</select>";
+    return '<select id="' + id + '" data-f="' + field + '" data-v="' + esc(value || "") + '"' + (extra ? " " + extra : "") + ">" + inner + "</select>";
   }
   function inputHtml(id, field, value, extra) {
     return '<input id="' + id + '" data-f="' + field + '" value="' + esc(value == null ? "" : value) + '"' + (extra ? " " + extra : "") + ">";
@@ -158,60 +207,78 @@
   }
 
   /* --------------------------------------------------------- penerbangan */
-  function airportCode(kode, lainKode) {
-    if (kode === LAIN) return String(lainKode || "").trim().toUpperCase();
-    return kode || "";
+  function jamLabel(f) {
+    return (f.berangkat || "--:--") + " → " + (f.tiba || "--:--") + (Number(f.plusHari) > 0 ? " (+" + Number(f.plusHari) + ")" : "");
   }
-  function routeSum(f) {
-    var a = airportCode(f.dari, f.dariKode), b = airportCode(f.ke, f.keKode);
-    if (!a || !b) return "";
-    return esc(a) + ICON_PLANE + esc(b);
+  function flightOption(f) {
+    return '<option value="' + esc(f.id) + '">' + esc(f.nomor + "  " + f.dari + "→" + f.ke + "  " + jamLabel(f) +
+      (f.operasi ? "  · dioperasikan " + f.operasi : "")) + "</option>";
+  }
+  /** pilihan nomor penerbangan: lanjutan dari bandara tiba penerbangan sebelumnya di atas */
+  function flightOptions(kode, i) {
+    var list = FLIGHTS_BY[kode] || [];
+    if (!list.length) return '<option value="">Belum ada penerbangan ' + esc(kode) + " di Master</option>";
+    var prev = i > 0 ? state.penerbangan[i - 1] : null, asal = prev && prev.ke;
+    var lanjut = asal ? list.filter(function (f) { return f.dari === asal; }) : [];
+    var html = '<option value="">Pilih nomor penerbangan</option>';
+    if (lanjut.length) html += '<optgroup label="Lanjutan dari ' + esc(bandaraNama(asal)) + '">' + lanjut.map(flightOption).join("") + "</optgroup>";
+    var rute = {}, urut = [];
+    list.forEach(function (f) {
+      if (lanjut.indexOf(f) >= 0) return;
+      var k = f.dari + " → " + f.ke;
+      if (!rute[k]) { rute[k] = []; urut.push(k); }
+      rute[k].push(f);
+    });
+    html += urut.map(function (k) { return '<optgroup label="' + esc(k) + '">' + rute[k].map(flightOption).join("") + "</optgroup>"; }).join("");
+    return html;
+  }
+  function terminalLabel(t) { return /^(\d+[a-z]?|[a-z])$/i.test(t) ? "Terminal " + t : t; }
+  function terminalField(id, field, label, kodeBandara, value) {
+    var b = IDX.bandara[kodeBandara], list = (b && b.terminal) || [];
+    label += " <em>opsional</em>";
+    if (!kodeBandara) return fieldHtml(label, id, '<input id="' + id + '" disabled placeholder="Otomatis dari no. penerbangan">');
+    if (!list.length) return fieldHtml(label, id, '<input id="' + id + '" disabled value="Satu terminal">');
+    return fieldHtml(label, id, selectHtml(id, field, '<option value="">Tanpa terminal</option>' + list.map(function (t) {
+      return '<option value="' + esc(t) + '">' + esc(terminalLabel(t)) + "</option>";
+    }).join(""), value));
   }
   function flightHtml(f, i) {
     var p = "f" + i, n = i + 1;
-    var lainM = f.maskapai === LAIN, lainD = f.dari === LAIN, lainK = f.ke === LAIN;
+    var B = IDX.bandara, sum = f.dari && f.ke ? esc(f.dari) + ICON_PLANE + esc(f.ke) : "";
+    function ro(id, val, ph) { return '<input id="' + id + '" value="' + esc(val || "") + '" readonly tabindex="-1" placeholder="' + esc(ph || "") + '">'; }
+    function bandaraTeks(k) { var b = B[k]; return k ? k + (b ? " – " + b.kota + (b.negara ? ", " + b.negara : "") + (b.nama ? " (" + b.nama + ")" : "") : "") : ""; }
+    var tiba = f.tiba ? f.tiba + (Number(f.plusHari) > 0 ? " (+" + Number(f.plusHari) + ")" : "") : "";
     return '<div class="item" data-i="' + i + '">' +
-      '<div class="item-head"><span class="item-title">Penerbangan ' + n + '</span><span class="item-sum" data-sum>' + routeSum(f) + "</span>" +
+      '<div class="item-head"><span class="item-title">Penerbangan ' + n + '</span><span class="item-sum" data-sum>' + sum + "</span>" +
       (state.penerbangan.length > 1 ? '<button type="button" class="icon-btn" data-act="hapus" aria-label="Hapus penerbangan ' + n + '" title="Hapus">' + ICON_X + "</button>" : "") +
       "</div>" +
       '<div class="grid g-2">' +
-        fieldHtml("Maskapai", p + "m", selectHtml(p + "m", "maskapai", '<option value="">Pilih maskapai</option>' + OPT.maskapai + '<option value="' + LAIN + '">Lainnya (ketik sendiri)</option>', f.maskapai)) +
-        fieldHtml("No. penerbangan", p + "n", inputHtml(p + "n", "nomor", f.nomor, 'class="caps" spellcheck="false" autocapitalize="characters" placeholder="Contoh: QG 711"')) +
+        fieldHtml("Maskapai", p + "m", selectHtml(p + "m", "maskapai", '<option value="">Pilih maskapai</option>' + OPT.maskapai, f.maskapai)) +
+        fieldHtml("No. penerbangan", p + "n", f.maskapai
+          ? selectHtml(p + "n", "idPenerbangan", flightOptions(f.maskapai, i), f.idPenerbangan)
+          : '<select id="' + p + 'n" disabled><option>Pilih maskapai dulu</option></select>') +
       "</div>" +
-      '<div data-lain="maskapai"' + (lainM ? "" : " hidden") + ">" +
-        fieldHtml("Nama maskapai", p + "ml", inputHtml(p + "ml", "maskapaiLain", f.maskapaiLain, 'placeholder="Nama maskapai"')) +
-      "</div>" +
-      '<div class="grid g-route">' +
-        fieldHtml("Dari", p + "d", selectHtml(p + "d", "dari", '<option value="">Pilih bandara asal</option>' + OPT.bandara + '<option value="' + LAIN + '">Lainnya (ketik sendiri)</option>', f.dari)) +
-        '<button type="button" class="icon-btn" data-act="tukar" aria-label="Tukar asal dan tujuan penerbangan ' + n + '" title="Tukar asal dan tujuan">' + ICON_SWAP + "</button>" +
-        fieldHtml("Ke", p + "k", selectHtml(p + "k", "ke", '<option value="">Pilih bandara tujuan</option>' + OPT.bandara + '<option value="' + LAIN + '">Lainnya (ketik sendiri)</option>', f.ke)) +
-      "</div>" +
-      '<div class="grid g-lain" data-lain="dari"' + (lainD ? "" : " hidden") + ">" +
-        fieldHtml("Kode asal", p + "dk", inputHtml(p + "dk", "dariKode", f.dariKode, 'class="caps" maxlength="4" spellcheck="false" placeholder="TIF"')) +
-        fieldHtml("Kota asal", p + "dc", inputHtml(p + "dc", "dariKota", f.dariKota, 'placeholder="Nama kota"')) +
-        fieldHtml("Negara", p + "dn", inputHtml(p + "dn", "dariNegara", f.dariNegara, 'class="caps" maxlength="2" spellcheck="false" placeholder="SA"')) +
-        fieldHtml("Nama bandara", p + "db", inputHtml(p + "db", "dariBandara", f.dariBandara, 'placeholder="Contoh: Taif Intl"')) +
-      "</div>" +
-      '<div class="grid g-lain" data-lain="ke"' + (lainK ? "" : " hidden") + ">" +
-        fieldHtml("Kode tujuan", p + "kk", inputHtml(p + "kk", "keKode", f.keKode, 'class="caps" maxlength="4" spellcheck="false" placeholder="TIF"')) +
-        fieldHtml("Kota tujuan", p + "kc", inputHtml(p + "kc", "keKota", f.keKota, 'placeholder="Nama kota"')) +
-        fieldHtml("Negara", p + "kn", inputHtml(p + "kn", "keNegara", f.keNegara, 'class="caps" maxlength="2" spellcheck="false" placeholder="SA"')) +
-        fieldHtml("Nama bandara", p + "kb", inputHtml(p + "kb", "keBandara", f.keBandara, 'placeholder="Contoh: Taif Intl"')) +
+      (f.idPenerbangan && !FLIGHT[f.idPenerbangan] ? '<p class="list-note">' + esc(f.nomor) + " sudah tidak ada di Master; data di nota ini tetap dipakai.</p>" : "") +
+      '<div class="grid g-2">' +
+        fieldHtml("Dari", p + "d", ro(p + "d", bandaraTeks(f.dari), "Otomatis dari no. penerbangan")) +
+        fieldHtml("Ke", p + "k", ro(p + "k", bandaraTeks(f.ke), "Otomatis dari no. penerbangan")) +
       "</div>" +
       '<div class="grid g-2">' +
-        fieldHtml("Terminal asal <em>opsional</em>", p + "td", inputHtml(p + "td", "terminalDari", f.terminalDari, 'maxlength="12" spellcheck="false" placeholder="Contoh: 2"')) +
-        fieldHtml("Terminal tujuan <em>opsional</em>", p + "tk", inputHtml(p + "tk", "terminalKe", f.terminalKe, 'maxlength="12" spellcheck="false" placeholder="Contoh: 1"')) +
+        terminalField(p + "td", "terminalDari", "Terminal asal", f.dari, f.terminalDari) +
+        terminalField(p + "tk", "terminalKe", "Terminal tujuan", f.ke, f.terminalKe) +
       "</div>" +
       '<div class="grid g-3">' +
         fieldHtml("Tanggal terbang", p + "t", inputHtml(p + "t", "tanggal", f.tanggal, 'type="date"')) +
-        fieldHtml("Berangkat", p + "b", inputHtml(p + "b", "berangkat", f.berangkat, 'type="time"')) +
-        fieldHtml("Tiba", p + "a", inputHtml(p + "a", "tiba", f.tiba, 'type="time"')) +
+        fieldHtml("Berangkat", p + "b", ro(p + "b", f.berangkat, "--:--")) +
+        fieldHtml("Tiba", p + "a", ro(p + "a", tiba, "--:--")) +
       "</div>" +
       '<div class="grid g-2">' +
         fieldHtml("Kelas", p + "c", selectHtml(p + "c", "kelas", simpleOptions(CFG.kelas, "Pilih kelas"), f.kelas)) +
-        fieldHtml("Bagasi", p + "g", selectHtml(p + "g", "bagasi", simpleOptions(CFG.bagasi, "Pilih bagasi"), f.bagasi)) +
+        fieldHtml("Bagasi", p + "g", selectHtml(p + "g", "bagasi", simpleOptions(bagasiMaskapai(f.maskapai), "Pilih bagasi"), f.bagasi)) +
       "</div>" +
-      fieldHtml("Tipe pesawat / Equipment <em>opsional</em>", p + "ps", inputHtml(p + "ps", "pesawat", f.pesawat, 'class="caps" spellcheck="false" placeholder="Contoh: BOEING 737 MAX 8"')) +
+      fieldHtml("Tipe pesawat / Equipment", p + "ps", ro(p + "ps", f.pesawat, f.nomor ? "Belum ada datanya di Master" : "Otomatis dari no. penerbangan")) +
+      fieldHtml("Kode booking maskapai <em>opsional</em>", p + "pnr", inputHtml(p + "pnr", "pnr", f.pnr,
+        'class="caps" maxlength="12" spellcheck="false" placeholder="Kosong = sama dengan PNR utama"')) +
     "</div>";
   }
   function renderFlights() {
@@ -220,75 +287,79 @@
     applyValues(host);
     updateListButtons();
   }
-
+  function pakaiPenerbangan(f, m) {
+    f.idPenerbangan = m ? m.id : "";
+    f.nomor = m ? m.nomor : "";
+    f.dari = m ? m.dari : ""; f.ke = m ? m.ke : "";
+    f.berangkat = m ? m.berangkat || "" : ""; f.tiba = m ? m.tiba || "" : "";
+    f.plusHari = m ? Number(m.plusHari) || 0 : 0;
+    f.pesawat = m ? m.pesawat || "" : "";
+    f.terminalDari = m ? m.terminalDari || "" : ""; f.terminalKe = m ? m.terminalKe || "" : "";
+  }
   function onFlight(el) {
     var item = el.closest(".item"), key = el.getAttribute("data-f");
     if (!item || !key) return;
-    var f = state.penerbangan[Number(item.getAttribute("data-i"))];
+    var i = Number(item.getAttribute("data-i")), f = state.penerbangan[i];
     var val = el.value;
-    if (/^(nomor|dariKode|keKode|dariNegara|keNegara|pesawat)$/.test(key)) val = val.toUpperCase();
-    var prev = f[key];
+    if (key === "pnr") val = val.toUpperCase();
     f[key] = val;
-    if (key === "maskapai") {
-      var cur = String(f.nomor || "").trim().toUpperCase();
-      var prevCode = prev && prev !== LAIN ? prev.toUpperCase() : "";
-      if (val && val !== LAIN && (!cur || cur === prevCode)) {
-        f.nomor = val + " ";
-        $('[data-f="nomor"]', item).value = f.nomor;
-      }
-      $('[data-lain="maskapai"]', item).hidden = val !== LAIN;
-    }
-    if (key === "dari") $('[data-lain="dari"]', item).hidden = val !== LAIN;
-    if (key === "ke") $('[data-lain="ke"]', item).hidden = val !== LAIN;
-    if (/^(dari|ke|dariKode|keKode)$/.test(key)) $("[data-sum]", item).innerHTML = routeSum(f);
     clearInvalid(el);
-    if (key === "ke" || key === "dari") clearInvalid($('[data-f="ke"]', item));
+    if (key === "maskapai") {
+      pakaiPenerbangan(f, null);
+      if (bagasiMaskapai(val).indexOf(f.bagasi) < 0) f.bagasi = "";
+      renderFlights(); renderPax();
+      var nx = $('#listTerbang .item[data-i="' + i + '"] [data-f="idPenerbangan"]');
+      if (nx) nx.focus();
+    } else if (key === "idPenerbangan") {
+      pakaiPenerbangan(f, FLIGHT[val] || null);
+      renderFlights();
+      var t = $('#listTerbang .item[data-i="' + i + '"] [data-f="tanggal"]');
+      if (t) t.focus();
+    }
     changed();
   }
-
-  function swapFlight(i) {
-    var f = state.penerbangan[i];
-    PASANGAN.forEach(function (p) { var t = f[p[0]]; f[p[0]] = f[p[1]]; f[p[1]] = t; });
-    renderFlights();
-    changed();
-  }
-  /** penerbangan balik dari satu penerbangan: asal & tujuan (termasuk terminal) ditukar */
-  function balikDari(f) {
-    var nf = newFlight();
-    nf.maskapai = f.maskapai;
-    nf.maskapaiLain = f.maskapaiLain;
-    nf.nomor = f.maskapai && f.maskapai !== LAIN ? f.maskapai + " " : "";
-    nf.kelas = f.kelas;
-    nf.bagasi = f.bagasi;
-    PASANGAN.forEach(function (p) { nf[p[0]] = f[p[1]]; nf[p[1]] = f[p[0]]; });
-    return nf;
-  }
-  function addFlight(ret) {
+  /** pulang = maskapai penerbangan berangkat dalam urutan terbalik; nomornya dipilih dari "Lanjutan dari ..." */
+  function addFlight(pulang) {
     var sisa = MAX_F - state.penerbangan.length;
     if (sisa <= 0) return;
-    var awal = state.penerbangan.length;
-    if (ret) {
-      // rute pulang = semua penerbangan berangkat dibalik urutannya (contoh SUB-KUL-JED -> JED-KUL-SUB)
-      var isi = state.penerbangan.filter(function (f) { return f.dari || f.ke; });
-      isi.slice().reverse().slice(0, sisa).forEach(function (f) { state.penerbangan.push(balikDari(f)); });
-      if (state.penerbangan.length === awal) state.penerbangan.push(newFlight());
-    } else {
-      state.penerbangan.push(newFlight());
+    var awal = state.penerbangan.length, prev = state.penerbangan[awal - 1];
+    if (pulang === true) {
+      var isi = state.penerbangan.filter(function (f) { return f.maskapai; });
+      isi.slice().reverse().slice(0, sisa).forEach(function (f) {
+        var nf = newFlight();
+        nf.maskapai = f.maskapai; nf.kelas = f.kelas; nf.bagasi = f.bagasi;
+        state.penerbangan.push(nf);
+      });
+    }
+    if (state.penerbangan.length === awal) {
+      var nf2 = newFlight();
+      if (prev) { nf2.kelas = prev.kelas; nf2.tanggal = prev.tanggal; }
+      state.penerbangan.push(nf2);
     }
     renderFlights();
     var item = $('#listTerbang .item[data-i="' + awal + '"]');
     if (item) {
       item.scrollIntoView({ block: "nearest" });
-      var target = ret ? $('[data-f="tanggal"]', item) : $('[data-f="maskapai"]', item);
-      if (target) target.focus({ preventScroll: true });
+      var target = $(pulang === true ? '[data-f="idPenerbangan"]' : '[data-f="maskapai"]', item) || $('[data-f="maskapai"]', item);
+      target.focus({ preventScroll: true });
     }
-    if (ret && state.penerbangan.length - awal > 1) toast("Rute pulang ditambahkan (" + (state.penerbangan.length - awal) + " penerbangan). Lengkapi tanggal, jam, dan nomor penerbangannya.");
+    if (pulang === true && state.penerbangan.length - awal > 0) toast("Rute pulang ditambahkan. Pilih nomor penerbangan dan tanggalnya.");
     changed();
   }
 
   /* ----------------------------------------------------------- penumpang */
   function paxHtml(p, i) {
-    var id = "p" + i, n = i + 1;
+    var id = "p" + i, n = i + 1, kode = rutePerMaskapai();
+    function tiketField(k) {
+      var m = IDX.maskapai[k] || {};
+      return fieldHtml("No. tiket " + esc(k) + " <em>opsional</em>", id + "k" + k,
+        '<input id="' + id + "k" + esc(k) + '" data-f="tiket" data-k="' + esc(k) + '" value="' + esc((p.tiket || {})[k] || "") +
+        '" spellcheck="false" inputmode="numeric" placeholder="Contoh: ' + (m.prefix ? esc(m.prefix) + " " : "") + '5899282788">');
+    }
+    var baris = kode.length
+      ? kode.map(function (k, j) { return '<div class="grid g-pax2">' + (j === 0 ? fieldHtml("Tipe", id + "t", selectHtml(id + "t", "tipe", simpleOptions(CFG.tipePenumpang), p.tipe)) : "<div></div>") + tiketField(k) + "</div>"; }).join("")
+      : '<div class="grid g-pax2">' + fieldHtml("Tipe", id + "t", selectHtml(id + "t", "tipe", simpleOptions(CFG.tipePenumpang), p.tipe)) +
+        fieldHtml("No. tiket <em>opsional</em>", id + "k", '<input id="' + id + 'k" disabled placeholder="Pilih maskapai dulu">') + "</div>";
     return '<div class="item" data-i="' + i + '">' +
       '<div class="item-head"><span class="item-title">Penumpang ' + n + "</span>" +
       (state.penumpang.length > 1 ? '<button type="button" class="icon-btn" data-act="hapus" aria-label="Hapus penumpang ' + n + '" title="Hapus">' + ICON_X + "</button>" : "") +
@@ -296,11 +367,7 @@
       '<div class="grid g-pax">' +
         fieldHtml("Sapaan", id + "s", selectHtml(id + "s", "sapaan", simpleOptions(CFG.sapaan, "–"), p.sapaan)) +
         fieldHtml("Nama penumpang", id + "n", inputHtml(id + "n", "nama", p.nama, 'placeholder="Contoh: MANIN/ROKAYAH BT ROHMAN MRS" autocapitalize="words"')) +
-      "</div>" +
-      '<div class="grid g-pax2">' +
-        fieldHtml("Tipe", id + "t", selectHtml(id + "t", "tipe", simpleOptions(CFG.tipePenumpang), p.tipe)) +
-        fieldHtml("No. tiket <em>opsional</em>", id + "k", inputHtml(id + "k", "tiket", p.tiket, 'placeholder="Contoh: 232 5899282788" spellcheck="false" inputmode="text"')) +
-      "</div>" +
+      "</div>" + baris +
     "</div>";
   }
   function renderPax() {
@@ -313,7 +380,12 @@
     var item = el.closest(".item"), key = el.getAttribute("data-f");
     if (!item || !key) return;
     var p = state.penumpang[Number(item.getAttribute("data-i"))];
-    p[key] = el.value;
+    if (key === "tiket") {
+      var k = el.getAttribute("data-k"), v = el.value.replace(/[^0-9 -]/g, "");
+      p.tiket = p.tiket && typeof p.tiket === "object" ? p.tiket : {};
+      p.tiket[k] = v;
+      if (el.value !== v) el.value = v;
+    } else p[key] = el.value;
     if (key === "sapaan") {
       var t = TIPE_DARI_SAPAAN[el.value];
       if (t && CFG.tipePenumpang.indexOf(t) >= 0) { p.tipe = t; $('[data-f="tipe"]', item).value = t; }
@@ -341,10 +413,12 @@
 
   /* ------------------------------------------------------- isian tetap */
   function fillStatic() {
+    $("#fMaskapaiAtas").innerHTML = '<option value="">Otomatis dari Penerbangan 1</option>' + OPT.maskapai;
     $$("[data-bind]").forEach(function (inp) {
       var v = getPath(state, inp.getAttribute("data-bind"));
       inp.value = v == null ? "" : v;
     });
+    $("#fNomor").value = state.nomor || "";
   }
   function onBind(inp) {
     var path = inp.getAttribute("data-bind"), v = inp.value;
@@ -364,21 +438,22 @@
     function q(kind, i, f) { return $("#" + kind + ' .item[data-i="' + i + '"] [data-f="' + f + '"]'); }
 
     state.penerbangan.forEach(function (f, i) {
-      var filled = f.maskapai || f.dari || f.ke || f.tanggal || String(f.nomor).trim();
+      var filled = f.maskapai || f.idPenerbangan || f.tanggal;
       if (!filled && i > 0) return;
       var n = " penerbangan " + (i + 1);
       if (!f.maskapai) bad(q("listTerbang", i, "maskapai"), "maskapai" + n);
-      else if (f.maskapai === LAIN && !String(f.maskapaiLain).trim()) bad(q("listTerbang", i, "maskapaiLain"), "nama maskapai" + n);
-      if (!f.dari) bad(q("listTerbang", i, "dari"), "bandara asal" + n);
-      else if (f.dari === LAIN && !String(f.dariKode).trim()) bad(q("listTerbang", i, "dariKode"), "kode bandara asal" + n);
-      if (!f.ke) bad(q("listTerbang", i, "ke"), "bandara tujuan" + n);
-      else if (f.ke === LAIN && !String(f.keKode).trim()) bad(q("listTerbang", i, "keKode"), "kode bandara tujuan" + n);
-      var a = airportCode(f.dari, f.dariKode), b = airportCode(f.ke, f.keKode);
-      if (a && b && a === b) bad(q("listTerbang", i, "ke"), "asal dan tujuan" + n + " masih sama");
+      else if (!f.nomor) bad(q("listTerbang", i, "idPenerbangan"), "nomor" + n);
       if (!f.tanggal) bad(q("listTerbang", i, "tanggal"), "tanggal" + n);
+      var prev = state.penerbangan[i - 1];
+      if (prev && prev.tanggal && f.tanggal && f.tanggal < prev.tanggal) bad(q("listTerbang", i, "tanggal"), "tanggal" + n + " lebih awal dari penerbangan sebelumnya");
+      // sambungan di bandara yang sama: jam lokal keduanya sama zonanya, jadi bisa dibandingkan langsung
+      else if (prev && prev.ke && prev.ke === f.dari && prev.tanggal && f.tanggal && prev.tiba && f.berangkat) {
+        var tibaSebelum = addDays(prev.tanggal, Number(prev.plusHari) || 0) + " " + prev.tiba;
+        if (f.tanggal + " " + f.berangkat <= tibaSebelum) bad(q("listTerbang", i, "tanggal"), n.trim() + " berangkat sebelum penerbangan " + i + " tiba di " + f.dari);
+      }
     });
     state.penumpang.forEach(function (p, i) {
-      if (!String(p.nama).trim() && !String(p.tiket).trim() && i > 0) return;
+      if (!String(p.nama).trim() && i > 0) return;
       if (!String(p.nama).trim()) bad(q("listPax", i, "nama"), "nama penumpang " + (i + 1));
     });
     return errs;
@@ -542,10 +617,41 @@
     masterBytes(d).catch(function () { /* ditampilkan saat unduh */ });
   }
 
+  /* --------------------------------------------------------------- simpan */
+  var saving = null;
+  function updateTitle() {
+    document.title = (state.nomor ? state.nomor + " – " : "") + "Nota Tiket Pesawat" + (CFG.profil.nama ? " – " + CFG.profil.nama : "");
+  }
+  /** Simpan ke database. Nota baru mendapat nomor urut harian. Mengembalikan true bila berhasil. */
+  function simpan(diam) {
+    var errs = validate();
+    if (errs.length) { showErrors(errs); return Promise.resolve(false); }
+    if (saving) return saving;
+    var baru = !state.nomor;
+    if (!baru && !dirty) return Promise.resolve(true);
+    saving = DB.saveNota(stateToDoc(), state.nomor || null, CFG.nota.prefix).then(function (nomor) {
+      state.nomor = nomor;
+      $("#fNomor").value = nomor;
+      history.replaceState(null, "", "?nota=" + encodeURIComponent(nomor));
+      dirty = false;
+      updateTitle();
+      if (!diam || baru) toast((baru ? "Nota tersimpan dengan nomor " : "Perubahan tersimpan: ") + nomor);
+      return true;
+    }, function (e) {
+      console.error(e);
+      toast("Gagal menyimpan. " + DB.pesanGalat(e), true);
+      return false;
+    }).then(function (ok) { saving = null; return ok; });
+    return saving;
+  }
+  async function onSimpan(btn) {
+    setBusy(btn, true, "Menyimpan…");
+    try { await simpan(false); } finally { setBusy(btn, false); }
+  }
+
   /* ---------------------------------------------------------------- cetak */
-  function onPrint() {
-    var errs = editing ? [] : validate();
-    if (errs.length) { showErrors(errs); return; }
+  async function onPrint() {
+    if (!editing && !(await simpan(true))) return;
     var vm = E.buildViewModel(state, CFG, IDX);
     printing = true;
     render();
@@ -598,10 +704,10 @@
     else { btn.textContent = btn.dataset.label || btn.textContent; btn.classList.remove("busy"); btn.removeAttribute("aria-busy"); }
   }
   async function onDownload(btn) {
-    var errs = editing ? [] : validate();
-    if (errs.length) { showErrors(errs); return; }
-    setBusy(btn, true, "Membuat PDF…");
+    setBusy(btn, true, "Menyimpan…");
     try {
+      if (!editing && !(await simpan(true))) return;
+      btn.textContent = "Membuat PDF…";
       var out = await makePdf();
       saveBlob(out.bytes, out.name);
       dirty = false;
@@ -620,10 +726,9 @@
     } catch (e) { return false; }
   }
   async function onShare(btn) {
-    var errs = validate();
-    if (errs.length) { showErrors(errs); return; }
     setBusy(btn, true, "Menyiapkan…");
     try {
+      if (!(await simpan(true))) return;
       var out = await makePdf();
       var file = new File([out.bytes], out.name, { type: "application/pdf" });
       await navigator.share({ files: [file], title: out.name.replace(/\.pdf$/, "") });
@@ -730,6 +835,7 @@
     fillStatic();
     $$("[aria-invalid]").forEach(clearInvalid);
     dirty = false;
+    updateTitle();
     schedule();
   }
 
@@ -749,8 +855,7 @@
       var b = e.target.closest("[data-act]");
       if (!b) return;
       var i = Number(b.closest(".item").getAttribute("data-i"));
-      if (b.getAttribute("data-act") === "hapus") { state.penerbangan.splice(i, 1); renderFlights(); changed(); }
-      if (b.getAttribute("data-act") === "tukar") swapFlight(i);
+      if (b.getAttribute("data-act") === "hapus") { state.penerbangan.splice(i, 1); renderFlights(); renderPax(); changed(); }
     });
     $("#listPax").addEventListener("click", function (e) {
       var b = e.target.closest('[data-act="hapus"]');
@@ -762,18 +867,14 @@
     $("#btnTambahTerbang").addEventListener("click", function () { addFlight(false); });
     $("#btnRutePulang").addEventListener("click", function () { addFlight(true); });
     $("#btnTambahPax").addEventListener("click", addPax);
-    $("#btnNomorBaru").addEventListener("click", function () { state.nomor = autoNomor(); $("#fNomor").value = state.nomor; changed(); });
 
-    $("#btnContoh").addEventListener("click", function () {
-      if (hasData() && !window.confirm("Ganti isian sekarang dengan data contoh?")) return;
-      resetForm(sampleState());
-      dirty = true;
-      toast("Data contoh terisi. Ubah sesuai pesanan sebenarnya sebelum diunduh.");
-    });
-    $("#btnKosongkan").addEventListener("click", function () {
-      if (hasData() && !window.confirm("Kosongkan semua isian nota?")) return;
+    $("#btnNotaBaru").addEventListener("click", function () {
+      if (dirty && hasData() && !window.confirm("Perubahan nota ini belum disimpan. Tetap buat nota baru?")) return;
+      history.replaceState(null, "", location.pathname);
       resetForm(freshState());
     });
+    $("#btnSimpan").addEventListener("click", function () { onSimpan(this); });
+    $("#btnSimpanSm").addEventListener("click", function () { onSimpan(this); });
 
     $("#btnUnduh").addEventListener("click", function () { onDownload(this); });
     $("#btnUnduhSm").addEventListener("click", function () { onDownload(this); });
@@ -933,11 +1034,11 @@
       }, fallback);
     }
     MAX_F = Math.max(1, tableMax("penerbangan", CFG.nota.maksPenerbangan || 4));
-    MAX_P = Math.max(1, tableMax("penumpang", CFG.nota.maksPenumpang || 8));
+    MAX_P = Math.max(1, CFG.nota.maksPenumpang || 8);
 
-    var simpan = "";
-    try { simpan = localStorage.getItem(KUNCI_DESAIN) || ""; } catch (e) { /* abaikan */ }
-    desainId = DS[simpan] ? simpan : DS[CFG.desainAwal] ? CFG.desainAwal : DLIST[0].id;
+    var desainSimpan = "";
+    try { desainSimpan = localStorage.getItem(KUNCI_DESAIN) || ""; } catch (e) { /* abaikan */ }
+    desainId = DS[desainSimpan] ? desainSimpan : DS[CFG.desainAwal] ? CFG.desainAwal : DLIST[0].id;
     await ensureFonts(D()).catch(function (e) {
       throw fatal("Font tidak bisa dimuat", e.message + ". Periksa folder fonts/ dan pengaturan font di config.js.");
     });
@@ -958,9 +1059,21 @@
     }
 
     $("#brandName").textContent = CFG.profil.nama || "Nota tiket";
-    document.title = "Nota Tiket Pesawat" + (CFG.profil.nama ? " – " + CFG.profil.nama : "");
-    buildOptionCache();
+
+    // tunggu login Google + data master, lalu buka nota dari ?nota=... bila ada
+    var ctx = await new Promise(function (res) { window.NotaGate.start(res); });
+    DB = ctx.db;
+    setMaster(ctx.master);
     state = freshState();
+    var minta = new URLSearchParams(location.search).get("nota");
+    if (minta) {
+      try {
+        var d0 = await DB.getNota(minta);
+        if (d0) state = stateFromDoc(d0);
+        else toast("Nota " + minta + " tidak ditemukan. Membuat nota baru.", true);
+      } catch (e) { toast("Nota " + minta + " gagal dibuka. " + DB.pesanGalat(e), true); }
+    }
+    updateTitle();
     renderFlights();
     renderPax();
     fillStatic();
