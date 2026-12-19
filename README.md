@@ -30,7 +30,11 @@ Tampilannya hitam-putih dengan huruf mesin ketik (Courier), tanpa kop usaha.
 
 1. Buka **https://tiket.zasha.online** dan tekan **Masuk dengan Google** (hanya akun admin yang diizinkan).
 2. Isi **Nota** (tanggal), **Pemesan** (nama, PNR utama), **Penerbangan** (maks. 4), dan **Penumpang** (maks. 8).
-   - Penerbangan: pilih **Maskapai**, lalu **No. penerbangan**. Penerbangan yang berangkat dari bandara tiba penerbangan sebelumnya muncul paling atas (*Lanjutan dari …*).
+   - Penerbangan: pilih **Maskapai**, lalu **No. penerbangan**.
+   - Satu nota = satu perjalanan, jadi penerbangan 2 dan seterusnya adalah **lanjutan (transit)**: **Dari** otomatis bandara tiba penerbangan sebelumnya, dan daftar maskapai serta nomor penerbangan hanya berisi penerbangan yang berangkat dari bandara itu. Contoh SUB → KUL → DOH → ELQ: setelah SUB–KUL dipilih, penerbangan 2 hanya menampilkan penerbangan dari KUL; setelah KUL–DOH, penerbangan 3 hanya dari DOH.
+   - **Tambah penerbangan** bisa setelah nomor penerbangan terakhir dipilih; tanggalnya otomatis tanggal tiba penerbangan sebelumnya. Bila tujuan sebuah penerbangan diganti, penerbangan sesudahnya yang tidak lagi bersambung **ditandai** dan wajib dipilih ulang sebelum nota bisa disimpan. Pilihannya tidak dihapus, jadi kembali ke pilihan semula juga bisa. Yang bisa dihapus hanya penerbangan pertama atau terakhir, karena menghapus yang di tengah memutus rute.
+   - Nomor penerbangan yang dicari belum ada? Tambahkan di **Master** (terbuka di tab baru), kembali ke tab form, lalu tekan **muat ulang daftar**; isian nota tidak hilang.
+   - Nota lama yang rutenya memang tidak bersambung (mis. tiba di Jeddah, pulang dari Madinah) tetap bisa dibuka, diubah, dan diunduh apa adanya; formnya menampilkan catatan.
    - Isi **Tanggal terbang**, **Kelas**, **Bagasi**. Terminal sudah terisi bila diketahui; bisa diganti dari daftar.
    - **Kode booking maskapai** diisi bila tiap maskapai punya PNR sendiri (kosong = sama dengan PNR utama).
    - Penumpang: isi **No. tiket per maskapai** sesuai resi asli (13 digit; kode 3 angka maskapai otomatis). Yang kosong tidak dicetak.
