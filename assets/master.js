@@ -23,6 +23,21 @@
   }
   function str(v) { return v == null ? "" : String(v).trim(); }
   function byKode(list) { var o = {}; list.forEach(function (x) { o[x.kode] = x; }); return o; }
+  /** nama lain bandara agar mudah dicari (mis. ELQ tercatat "Gassim") */
+  var ALIAS_BANDARA = { ELQ: "Al Qassim / Qasim / Buraidah" };
+  function labelBandara(b) {
+    return b.kode + " – " + b.kota + (ALIAS_BANDARA[b.kode] ? " / " + ALIAS_BANDARA[b.kode] : "") +
+      (b.negara ? ", " + b.negara : "") + (b.nama ? " (" + b.nama + ")" : "");
+  }
+  /** teks ketikan -> kode bandara: kode 3 huruf di depan, atau satu-satunya bandara yang cocok */
+  function cariKodeBandara(teks) {
+    var t = str(teks).toUpperCase(), B = byKode(M.bandara);
+    if (!t) return "";
+    var m = /^([A-Z]{3})(?![A-Z])/.exec(t);
+    if (m && B[m[1]]) return m[1];
+    var cocok = M.bandara.filter(function (b) { return labelBandara(b).toUpperCase().indexOf(t) >= 0; });
+    return cocok.length === 1 ? cocok[0].kode : "";
+  }
   function terminalLabel(t) { return /^(\d+[a-z]?|[a-z])$/i.test(t) ? "T" + t : t; }
 
   /* ------------------------------------------------------------ zona waktu */
@@ -64,7 +79,11 @@
         var optM = M.maskapai.slice().sort(function (a, b) { return a.nama.localeCompare(b.nama); })
           .map(function (m) { return '<option value="' + esc(m.kode) + '">' + esc(m.nama + " (" + m.kode + ")") + "</option>"; }).join("");
         var optB = M.bandara.slice().sort(function (a, b) { return a.kode.localeCompare(b.kode); })
-          .map(function (b) { return '<option value="' + esc(b.kode) + '">' + esc(b.kode + " – " + b.kota + (b.nama ? " (" + b.nama + ")" : "")) + "</option>"; }).join("");
+          .map(function (b) { return '<option value="' + esc(labelBandara(b)) + '">'; }).join("");
+        function cariB(nama, judul) {
+          return fld(judul, '<input name="' + nama + 'Cari" list="daftarBandara" autocomplete="off" required placeholder="Ketik kode/kota, mis. ELQ atau Qassim">' +
+            '<input type="hidden" name="' + nama + '">');
+        }
         function optT(kode) {
           var t = (B[kode] && B[kode].terminal) || [];
           return '<option value="">Tanpa terminal</option>' + t.map(function (x) { return '<option value="' + esc(x) + '">' + esc(/^(\d+[a-z]?|[a-z])$/i.test(x) ? "Terminal " + x : x) + "</option>"; }).join("");
@@ -72,15 +91,15 @@
         return '<div class="grid g-2">' +
           fld("Maskapai", '<select name="maskapai" required><option value="">Pilih</option>' + optM + "</select>") +
           fld("Nomor penerbangan", '<input name="nomor" class="caps" required placeholder="QR 845" value="' + esc(f.nomor) + '">') +
-          fld("Dari", '<select name="dari" required><option value="">Pilih bandara</option>' + optB + "</select>") +
-          fld("Ke", '<select name="ke" required><option value="">Pilih bandara</option>' + optB + "</select>") +
+          cariB("dari", "Dari") +
+          cariB("ke", "Ke") +
           fld("Terminal asal", '<select name="terminalDari">' + optT(f.dari) + "</select>") +
           fld("Terminal tujuan", '<select name="terminalKe">' + optT(f.ke) + "</select>") +
           fld("Berangkat (jam lokal)", '<input name="berangkat" type="time" value="' + esc(f.berangkat) + '">') +
           fld("Tiba (jam lokal)", '<input name="tiba" type="time" value="' + esc(f.tiba) + '">') +
           fld("Tiba", '<select name="plusHari"><option value="0">Hari yang sama</option><option value="1">+1 hari</option><option value="2">+2 hari</option></select>') +
           fld("Tipe pesawat <em>opsional</em>", '<input name="pesawat" class="caps" placeholder="AIRBUS A350-900" value="' + esc(f.pesawat || "") + '">') +
-          "</div>" + '<p class="hint" id="hintHari"></p>';
+          "</div>" + '<datalist id="daftarBandara">' + optB + "</datalist>" + '<p class="hint" id="hintHari"></p>';
       },
       isiAwal: function (form, f) {
         form.maskapai.value = f.maskapai || ""; form.dari.value = f.dari || ""; form.ke.value = f.ke || "";
@@ -94,8 +113,27 @@
           var d = tebakPlusHari(form.dari.value, form.ke.value, form.berangkat.value, form.tiba.value);
           $("#hintHari").textContent = d == null ? "" : "Menurut zona waktu kedua bandara, pesawat tiba " + (d ? "+" + d + " hari." : "di hari yang sama.");
         }
-        form.dari.onchange = function () { ulangTerminal("terminalDari", form.dari.value); hint(); };
-        form.ke.onchange = function () { ulangTerminal("terminalKe", form.ke.value); hint(); };
+        // kolom cari bandara: teks yang diketik -> kode di input tersembunyi
+        function pasangCari(nama, namaTerminal) {
+          var cari = form[nama + "Cari"], b = byKode(M.bandara)[f[nama]];
+          cari.value = b ? labelBandara(b) : (f[nama] || "");
+          function baca() {
+            var k = cariKodeBandara(cari.value);
+            cari.setCustomValidity(k || !str(cari.value) ? "" : "Bandara tidak ditemukan. Pilih dari daftar.");
+            if (k === form[nama].value) return;
+            form[nama].value = k;
+            ulangTerminal(namaTerminal, k);
+            hint();
+          }
+          cari.oninput = baca;
+          cari.onchange = function () {
+            baca();
+            var bb = byKode(M.bandara)[form[nama].value];
+            if (bb) cari.value = labelBandara(bb);
+          };
+        }
+        pasangCari("dari", "terminalDari");
+        pasangCari("ke", "terminalKe");
         form.maskapai.onchange = function () {
           var k = form.maskapai.value, n = str(form.nomor.value).toUpperCase();
           if (k && (!n || /^[A-Z0-9]{2} ?$/.test(n))) form.nomor.value = k + " ";
