@@ -84,10 +84,13 @@ const api = {
   async loadMaster(seed) {
     const out = {};
     const kosong = [];
+    out.tambahanDipakai = {};
     for (const k of BAGIAN_MASTER) {
       const snap = await getDoc(doc(db, "master", k));
-      if (snap.exists()) out[k] = snap.data().daftar || [];
-      else kosong.push(k);
+      if (snap.exists()) {
+        out[k] = snap.data().daftar || [];
+        out.tambahanDipakai[k] = snap.data().tambahanDipakai || [];
+      } else kosong.push(k);
     }
     if (kosong.length && seed) {
       for (const k of kosong) {
@@ -100,9 +103,12 @@ const api = {
     return out;
   },
 
-  async saveMaster(bagian, daftar) {
+  /** tambahanDipakai (opsional): kunci data dari master-tambahan.js yang sudah pernah dimasukkan */
+  async saveMaster(bagian, daftar, tambahanDipakai) {
     if (BAGIAN_MASTER.indexOf(bagian) < 0) throw new Error("Bagian master tidak dikenal: " + bagian);
-    await setDoc(doc(db, "master", bagian), { daftar: bersihkan(daftar), diubah: serverTimestamp() }, { merge: true });
+    const isi = { daftar: bersihkan(daftar), diubah: serverTimestamp() };
+    if (tambahanDipakai) isi.tambahanDipakai = tambahanDipakai;
+    await setDoc(doc(db, "master", bagian), isi, { merge: true });
   },
 
   /**
