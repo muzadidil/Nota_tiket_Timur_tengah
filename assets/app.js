@@ -96,6 +96,13 @@
     ["nomor", "tanggal", "maskapaiAtas", "kantorAtas", "pnr", "salinanDari"].forEach(function (k) { if (d[k] != null) s[k] = d[k]; });
     s.pemesan = { nama: (d.pemesan && d.pemesan.nama) || "" };
     if (d.penerbangan && d.penerbangan.length) s.penerbangan = d.penerbangan.map(function (f) { return Object.assign(newFlight(), f); });
+    // nota lama yang memang tidak bersambung (mis. tiba di JED, pulang dari MED): ditandai agar tidak dipaksa bersambung.
+    // Tanda ini dihitung ulang setiap nota dibuka dan tidak ikut disimpan.
+    s.penerbangan.forEach(function (f, i) {
+      var p = s.penerbangan[i - 1];
+      delete f.lepas;
+      if (p && p.ke && f.dari && f.dari !== p.ke) f.lepas = true;
+    });
     if (d.penumpang && d.penumpang.length) {
       s.penumpang = d.penumpang.map(function (p) {
         var x = Object.assign(newPax(), p);
@@ -129,6 +136,7 @@
     var s = clone(state);
     s.penumpang = s.penumpang.filter(function (p, i) { return i === 0 || String(p.nama).trim(); });
     s.penerbangan = s.penerbangan.filter(function (f, i) { return i === 0 || f.idPenerbangan || f.maskapai; });
+    s.penerbangan.forEach(function (f) { delete f.lepas; });
     var vm = E.buildViewModel(state, CFG, IDX);
     // ringkasan untuk halaman Riwayat (pencarian & daftar)
     var f = vm.penerbangan;
@@ -148,16 +156,19 @@
 
   /* ------------------------------------------------------------- data master */
   var MASTER = { maskapai: [], bandara: [], penerbangan: [] };
-  var FLIGHT = {}, FLIGHTS_BY = {};
+  // DARI[bandara][maskapai] = jumlah penerbangan maskapai itu yang berangkat dari bandara tersebut
+  var FLIGHT = {}, FLIGHTS_BY = {}, DARI = {};
   function setMaster(m) {
     MASTER = { maskapai: m.maskapai || [], bandara: m.bandara || [], penerbangan: m.penerbangan || [] };
     CFG.maskapai = MASTER.maskapai;
     CFG.bandara = MASTER.bandara;
     IDX = E.indexConfig(CFG);
-    FLIGHT = {}; FLIGHTS_BY = {};
+    FLIGHT = {}; FLIGHTS_BY = {}; DARI = {};
     MASTER.penerbangan.forEach(function (f) {
       FLIGHT[f.id] = f;
       (FLIGHTS_BY[f.maskapai] = FLIGHTS_BY[f.maskapai] || []).push(f);
+      var d = DARI[f.dari] = DARI[f.dari] || {};
+      d[f.maskapai] = (d[f.maskapai] || 0) + 1;
     });
     Object.keys(FLIGHTS_BY).forEach(function (k) {
       FLIGHTS_BY[k].sort(function (a, b) {
@@ -170,6 +181,9 @@
     var b = IDX.bandara[kode];
     return b ? b.kode + " " + b.kota : kode;
   }
+  /** maskapai `kode` punya penerbangan yang berangkat dari bandara `asal` (data master) */
+  function terbangDari(kode, asal) { return !!(DARI[asal] && DARI[asal][kode]); }
+  function namaMaskapai(kode) { var m = IDX.maskapai[kode]; return (m && m.nama ? m.nama + " (" + kode + ")" : kode); }
   function bagasiMaskapai(kode) {
     var m = IDX.maskapai[kode];
     return m && m.bagasi && m.bagasi.length ? m.bagasi : CFG.bagasi;
@@ -183,18 +197,34 @@
 
   /* ------------------------------------------------------------- dropdown */
   function buildOptionCache() {
+    OPT.maskapai = maskapaiOptions("");
+    OPT.dari = {};
+  }
+  /** pilihan maskapai per kelompok; asal diisi = hanya maskapai yang punya penerbangan dari bandara itu */
+  function maskapaiOptions(asal) {
     var grup = {}, urut = [];
     MASTER.maskapai.slice().sort(function (a, b) { return String(a.nama).localeCompare(String(b.nama)); }).forEach(function (m) {
+      if (asal && !terbangDari(m.kode, asal)) return;
       var g = m.grup || "Lainnya";
       if (!grup[g]) { grup[g] = []; urut.push(g); }
       grup[g].push(m);
     });
-    OPT.maskapai = urut.map(function (g) {
+    return urut.map(function (g) {
       return '<optgroup label="' + esc(g) + '">' + grup[g].map(function (m) {
         var n = (FLIGHTS_BY[m.kode] || []).length;
-        return '<option value="' + esc(m.kode) + '">' + esc(m.nama) + " (" + esc(m.kode) + ")" + (n ? "" : " – belum ada penerbangan") + "</option>";
+        return '<option value="' + esc(m.kode) + '">' + esc(m.nama) + " (" + esc(m.kode) + ")" + (asal || n ? "" : " – belum ada penerbangan") + "</option>";
       }).join("") + "</optgroup>";
     }).join("");
+  }
+  function maskapaiDari(asal) {
+    if (!asal) return OPT.maskapai;
+    if (OPT.dari[asal] == null) OPT.dari[asal] = maskapaiOptions(asal);
+    return OPT.dari[asal];
+  }
+  /** nilai yang tersimpan di nota tetapi tidak ada di daftar pilihan tetap ditampilkan, agar dropdown sesuai isi nota */
+  function denganTersimpan(html, value, label) {
+    if (!value || html.indexOf('value="' + esc(value) + '"') >= 0) return html;
+    return html + '<optgroup label="Tersimpan di nota ini"><option value="' + esc(value) + '">' + esc(label) + "</option></optgroup>";
   }
   function simpleOptions(list, placeholder) {
     return (placeholder ? '<option value="">' + esc(placeholder) + "</option>" : "") +
@@ -223,27 +253,40 @@
   function jamLabel(f) {
     return (f.berangkat || "--:--") + " → " + (f.tiba || "--:--") + (Number(f.plusHari) > 0 ? " (+" + Number(f.plusHari) + ")" : "");
   }
-  function flightOption(f) {
-    return '<option value="' + esc(f.id) + '">' + esc(f.nomor + "  " + f.dari + "→" + f.ke + "  " + jamLabel(f) +
-      (f.operasi ? "  · dioperasikan " + f.operasi : "")) + "</option>";
+  function flightLabel(f) {
+    return f.nomor + "  " + f.dari + "→" + f.ke + "  " + jamLabel(f) + (f.operasi ? "  · dioperasikan " + f.operasi : "");
   }
-  /** pilihan nomor penerbangan: lanjutan dari bandara tiba penerbangan sebelumnya di atas */
-  function flightOptions(kode, i) {
-    var list = FLIGHTS_BY[kode] || [];
-    if (!list.length) return '<option value="">Belum ada penerbangan ' + esc(kode) + " di Master</option>";
-    var prev = i > 0 ? state.penerbangan[i - 1] : null, asal = prev && prev.ke;
-    var lanjut = asal ? list.filter(function (f) { return f.dari === asal; }) : [];
-    var html = '<option value="">Pilih nomor penerbangan</option>';
-    if (lanjut.length) html += '<optgroup label="Lanjutan dari ' + esc(bandaraNama(asal)) + '">' + lanjut.map(flightOption).join("") + "</optgroup>";
+  function flightOption(f) {
+    return '<option value="' + esc(f.id) + '">' + esc(flightLabel(f)) + "</option>";
+  }
+  /**
+   * Pilihan nomor penerbangan maskapai `kode`, dikelompokkan per rute.
+   * asal diisi (penerbangan lanjutan) = hanya penerbangan yang berangkat dari bandara itu.
+   */
+  function flightOptions(kode, asal) {
+    var list = (FLIGHTS_BY[kode] || []).filter(function (f) { return !asal || f.dari === asal; });
+    if (!list.length) {
+      return '<option value="">' + esc((asal ? "Tidak ada penerbangan " + kode + " dari " + asal : "Belum ada penerbangan " + kode) + " di Master") + "</option>";
+    }
     var rute = {}, urut = [];
     list.forEach(function (f) {
-      if (lanjut.indexOf(f) >= 0) return;
       var k = f.dari + " → " + f.ke;
       if (!rute[k]) { rute[k] = []; urut.push(k); }
       rute[k].push(f);
     });
-    html += urut.map(function (k) { return '<optgroup label="' + esc(k) + '">' + rute[k].map(flightOption).join("") + "</optgroup>"; }).join("");
-    return html;
+    return '<option value="">Pilih nomor penerbangan</option>' +
+      urut.map(function (k) { return '<optgroup label="' + esc(k) + '">' + rute[k].map(flightOption).join("") + "</optgroup>"; }).join("");
+  }
+  var BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+  function tglPendek(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+    return m ? Number(m[3]) + " " + BULAN[Number(m[2]) - 1] : "";
+  }
+  /** "tiba 21 Des 10:15": waktu lokal penerbangan sebelumnya tiba di bandara transit */
+  function tibaTeks(f) {
+    if (!f.tiba) return "";
+    var tgl = f.tanggal ? tglPendek(addDays(f.tanggal, Number(f.plusHari) || 0)) : "";
+    return "tiba " + (tgl ? tgl + " " : "") + f.tiba;
   }
   function terminalLabel(t) { return /^(\d+[a-z]?|[a-z])$/i.test(t) ? "Terminal " + t : t; }
   function terminalField(id, field, label, kodeBandara, value) {
@@ -255,25 +298,90 @@
       return '<option value="' + esc(t) + '">' + esc(terminalLabel(t)) + "</option>";
     }).join(""), value));
   }
+  /**
+   * Kedudukan penerbangan i di rute. Satu nota = satu perjalanan: penerbangan 2 dst. adalah lanjutan,
+   * wajib berangkat dari bandara tujuan penerbangan sebelumnya (asal).
+   */
+  function infoRantai(i) {
+    var f = state.penerbangan[i], prev = i > 0 ? state.penerbangan[i - 1] : null;
+    var lepas = !!f.lepas;   // nota lama yang memang tidak bersambung (mis. open-jaw): pilihannya tidak dibatasi
+    var asal = prev && !lepas ? prev.ke || "" : "";
+    return {
+      f: f, prev: prev, lepas: lepas, asal: asal,
+      tunggu: !!prev && !lepas && !prev.ke,           // penerbangan sebelumnya belum dipilih
+      putus: !!asal && !!f.dari && f.dari !== asal    // sudah dipilih tapi tidak bersambung lagi: wajib dipilih ulang
+    };
+  }
+  var KE_MASTER = '<a href="master.html" target="_blank" rel="noopener">halaman Master</a> (tab baru), lalu kembali ke tab ini dan tekan ' +
+    '<button type="button" class="link-btn" data-act="muat-master">muat ulang daftar</button>';
+  function note(teks, warn) { return '<p class="list-note' + (warn ? " warn" : "") + '">' + teks + "</p>"; }
+  /** catatan di bawah judul penerbangan i; diperbarui juga saat tanggal penerbangan sebelumnya diubah */
+  function catatanHtml(i) {
+    var r = infoRantai(i), f = r.f, prev = r.prev, asal = r.asal;
+    if (r.tunggu) return note("Pilih dulu nomor penerbangan " + i + ". Penerbangan ini berangkat dari bandara tujuan penerbangan " + i + ".");
+    if (r.lepas) {
+      return prev && prev.ke && f.dari && f.dari !== prev.ke
+        ? note("Nota lama: penerbangan ini berangkat dari " + esc(f.dari) + ", tidak bersambung dengan penerbangan " + i + " (tiba di " + esc(prev.ke) +
+          "). Nota tetap bisa disimpan dan diunduh apa adanya.", true)
+        : "";
+    }
+    if (r.putus) {
+      return note("Tidak bersambung: penerbangan " + i + " tiba di " + esc(asal) + ", tetapi penerbangan ini berangkat dari " + esc(f.dari) +
+        ". Pilih ulang nomor penerbangan dari " + esc(asal) + ".", true);
+    }
+    if (!asal) return "";
+    if (!maskapaiDari(asal)) return note("Belum ada penerbangan dari " + esc(bandaraNama(asal)) + " di Master. Tambahkan di " + KE_MASTER + ".", true);
+    if (f.maskapai && !terbangDari(f.maskapai, asal)) {
+      return note("Belum ada penerbangan " + esc(f.maskapai) + " dari " + esc(asal) + " di Master. Pilih maskapai lain, atau tambahkan di " + KE_MASTER + ".", true);
+    }
+    var t = tibaTeks(prev);
+    return note("Lanjutan dari " + esc(bandaraNama(asal)) + (t ? " (penerbangan " + i + " " + esc(t) + ")" : "") +
+      ". Hanya penerbangan dari " + esc(asal) + " yang ditampilkan.");
+  }
+  function perbaruiCatatan(i) {
+    var box = $("#f" + i + "cat");
+    if (box && state.penerbangan[i]) box.innerHTML = catatanHtml(i);
+  }
   function flightHtml(f, i) {
-    var p = "f" + i, n = i + 1;
+    var p = "f" + i, n = i + 1, r = infoRantai(i), asal = r.asal;
     var B = IDX.bandara, sum = f.dari && f.ke ? esc(f.dari) + ICON_PLANE + esc(f.ke) : "";
+    var desc = 'aria-describedby="' + p + 'cat"';
     function ro(id, val, ph) { return '<input id="' + id + '" value="' + esc(val || "") + '" readonly tabindex="-1" placeholder="' + esc(ph || "") + '">'; }
     function bandaraTeks(k) { var b = B[k]; return k ? k + (b ? " – " + b.kota + (b.negara ? ", " + b.negara : "") + (b.nama ? " (" + b.nama + ")" : "") : "") : ""; }
+    function mati(id, teks) { return '<select id="' + id + '" disabled ' + desc + "><option>" + esc(teks) + "</option></select>"; }
     var tiba = f.tiba ? f.tiba + (Number(f.plusHari) > 0 ? " (+" + Number(f.plusHari) + ")" : "") : "";
+    var pilihM, pilihN, cari = "";
+    if (r.tunggu) {
+      pilihM = mati(p + "m", f.maskapai ? namaMaskapai(f.maskapai) : "Pilih penerbangan " + i + " dulu");
+      pilihN = mati(p + "n", f.nomor || "Pilih penerbangan " + i + " dulu");
+    } else {
+      var daftarM = maskapaiDari(asal);
+      var labelM = namaMaskapai(f.maskapai) + (asal && f.maskapai && !terbangDari(f.maskapai, asal) ? " – tidak terbang dari " + asal : "");
+      pilihM = selectHtml(p + "m", "maskapai",
+        '<option value="">' + (daftarM || !asal ? "Pilih maskapai" : "Tidak ada maskapai dari " + esc(asal)) + "</option>" +
+        denganTersimpan(daftarM, f.maskapai, labelM), f.maskapai, desc);
+      pilihN = f.maskapai
+        ? selectHtml(p + "n", "idPenerbangan", denganTersimpan(flightOptions(f.maskapai, asal), f.idPenerbangan, flightLabel(f)), f.idPenerbangan, desc)
+        : mati(p + "n", "Pilih maskapai dulu");
+      // nomor belum dipilih padahal maskapainya punya penerbangan di daftar: tunjukkan jalan ke Master
+      if (f.maskapai && !f.idPenerbangan && (asal ? terbangDari(f.maskapai, asal) : (FLIGHTS_BY[f.maskapai] || []).length)) {
+        cari = note("Nomor yang dicari tidak ada? Tambahkan di " + KE_MASTER + ".");
+      }
+    }
+    // ujung rute boleh dihapus (yang pertama atau terakhir); yang di tengah tidak, karena memutus rute
+    var hapus = state.penerbangan.length > 1 && (i === 0 || i === state.penerbangan.length - 1);
     return '<div class="item" data-i="' + i + '">' +
       '<div class="item-head"><span class="item-title">Penerbangan ' + n + '</span><span class="item-sum" data-sum>' + sum + "</span>" +
-      (state.penerbangan.length > 1 ? '<button type="button" class="icon-btn" data-act="hapus" aria-label="Hapus penerbangan ' + n + '" title="Hapus">' + ICON_X + "</button>" : "") +
+      (hapus ? '<button type="button" class="icon-btn" data-act="hapus" aria-label="Hapus penerbangan ' + n + '" title="Hapus">' + ICON_X + "</button>" : "") +
       "</div>" +
+      '<div id="' + p + 'cat">' + catatanHtml(i) + "</div>" +
       '<div class="grid g-2">' +
-        fieldHtml("Maskapai", p + "m", selectHtml(p + "m", "maskapai", '<option value="">Pilih maskapai</option>' + OPT.maskapai, f.maskapai)) +
-        fieldHtml("No. penerbangan", p + "n", f.maskapai
-          ? selectHtml(p + "n", "idPenerbangan", flightOptions(f.maskapai, i), f.idPenerbangan)
-          : '<select id="' + p + 'n" disabled><option>Pilih maskapai dulu</option></select>') +
-      "</div>" +
+        fieldHtml("Maskapai", p + "m", pilihM) +
+        fieldHtml("No. penerbangan", p + "n", pilihN) +
+      "</div>" + cari +
       (f.idPenerbangan && !FLIGHT[f.idPenerbangan] ? '<p class="list-note">' + esc(f.nomor) + " sudah tidak ada di Master; data di nota ini tetap dipakai.</p>" : "") +
       '<div class="grid g-2">' +
-        fieldHtml("Dari", p + "d", ro(p + "d", bandaraTeks(f.dari), "Otomatis dari no. penerbangan")) +
+        fieldHtml("Dari", p + "d", ro(p + "d", bandaraTeks(f.dari || (f.nomor ? "" : asal)), r.tunggu ? "Otomatis dari penerbangan " + i : "Otomatis dari no. penerbangan")) +
         fieldHtml("Ke", p + "k", ro(p + "k", bandaraTeks(f.ke), "Otomatis dari no. penerbangan")) +
       "</div>" +
       '<div class="grid g-2">' +
@@ -309,6 +417,24 @@
     f.pesawat = m ? m.pesawat || "" : "";
     f.terminalDari = m ? m.terminalDari || "" : ""; f.terminalKe = m ? m.terminalKe || "" : "";
   }
+  /**
+   * Penerbangan i baru dipilih; periksa penerbangan sesudahnya (wajib berangkat dari bandara tujuan penerbangan i).
+   * Pilihan yang tidak bersambung lagi TIDAK dihapus: barisnya ditandai dan wajib dipilih ulang sebelum nota disimpan,
+   * jadi kembali ke pilihan semula tidak menghilangkan apa pun. Nota lama yang memang tidak bersambung dibiarkan.
+   */
+  function cekSambungan(i) {
+    var asal = state.penerbangan[i].ke, g = state.penerbangan[i + 1], hasil = { pilihUlang: 0, maskapai: false };
+    if (!g || !asal) return hasil;
+    if (g.lepas) { if (g.dari === asal) delete g.lepas; return hasil; }
+    if (g.idPenerbangan || g.dari) { if (g.dari !== asal) hasil.pilihUlang = i + 2; return hasil; }
+    // baru maskapainya (mis. bawaan rute pulang) dan maskapai itu tidak terbang dari bandara ini: kosongkan
+    if (g.maskapai && !terbangDari(g.maskapai, asal)) {
+      g.maskapai = "";
+      if (bagasiMaskapai("").indexOf(g.bagasi) < 0) g.bagasi = "";
+      hasil.maskapai = true;
+    }
+    return hasil;
+  }
   function onFlight(el) {
     var item = el.closest(".item"), key = el.getAttribute("data-f");
     if (!item || !key) return;
@@ -325,28 +451,51 @@
       if (nx) nx.focus();
     } else if (key === "idPenerbangan") {
       pakaiPenerbangan(f, FLIGHT[val] || null);
+      var sb = state.penerbangan[i - 1];
+      if (f.lepas && sb && f.dari && f.dari === sb.ke) delete f.lepas;  // nota lama yang kini bersambung: aturan biasa berlaku lagi
+      var cek = cekSambungan(i);
       renderFlights();
+      if (cek.maskapai) renderPax();
+      if (cek.pilihUlang) toast("Penerbangan " + cek.pilihUlang + " perlu dipilih ulang: penerbangan " + (i + 1) + " sekarang tiba di " + f.ke + ".");
       var t = $('#listTerbang .item[data-i="' + i + '"] [data-f="tanggal"]');
       if (t) t.focus();
+    } else if (key === "tanggal" && state.penerbangan[i + 1]) {
+      perbaruiCatatan(i + 1);  // catatan penerbangan berikutnya memuat tanggal tiba penerbangan ini
     }
     changed();
   }
-  /** pulang = maskapai penerbangan berangkat dalam urutan terbalik; nomornya dipilih dari "Lanjutan dari ..." */
+  /**
+   * Tambah penerbangan lanjutan: berangkat dari bandara tujuan penerbangan terakhir, jadi yang terakhir harus sudah dipilih.
+   * pulang = maskapai penerbangan berangkat dalam urutan terbalik; nomornya dipilih dari daftar penerbangan bandara transit.
+   */
   function addFlight(pulang) {
     var sisa = MAX_F - state.penerbangan.length;
     if (sisa <= 0) return;
     var awal = state.penerbangan.length, prev = state.penerbangan[awal - 1];
+    if (prev && !prev.ke) {
+      // tunjuk penerbangan pertama yang belum dipilih (baris sesudahnya terkunci menunggunya)
+      var j = 0;
+      while (state.penerbangan[j].ke) j++;
+      var fj = state.penerbangan[j];
+      toast("Pilih dulu nomor penerbangan " + (j + 1) + ", karena penerbangan berikutnya berangkat dari bandara tujuan penerbangan " + (j + 1) + ".", true);
+      var kurang = $('#listTerbang .item[data-i="' + j + '"] [data-f="' + (fj.maskapai ? "idPenerbangan" : "maskapai") + '"]');
+      if (kurang) { kurang.scrollIntoView({ block: "center" }); kurang.focus({ preventScroll: true }); }
+      return;
+    }
     if (pulang === true) {
       var isi = state.penerbangan.filter(function (f) { return f.maskapai; });
-      isi.slice().reverse().slice(0, sisa).forEach(function (f) {
+      isi.slice().reverse().slice(0, sisa).forEach(function (f, k) {
         var nf = newFlight();
-        nf.maskapai = f.maskapai; nf.kelas = f.kelas; nf.bagasi = f.bagasi;
+        nf.kelas = f.kelas;
+        // maskapai pulang pertama hanya bila terbang dari bandara tujuan terakhir; sisanya diperiksa saat gilirannya (cekSambungan)
+        if (k > 0 || terbangDari(f.maskapai, prev.ke)) { nf.maskapai = f.maskapai; nf.bagasi = f.bagasi; }
         state.penerbangan.push(nf);
       });
     }
     if (state.penerbangan.length === awal) {
       var nf2 = newFlight();
-      if (prev) { nf2.kelas = prev.kelas; nf2.tanggal = prev.tanggal; }
+      // tanggal awal = tanggal tiba penerbangan sebelumnya (bisa +1 hari)
+      if (prev) { nf2.kelas = prev.kelas; nf2.tanggal = prev.tanggal ? addDays(prev.tanggal, Number(prev.plusHari) || 0) : ""; }
       state.penerbangan.push(nf2);
     }
     renderFlights();
@@ -358,6 +507,27 @@
     }
     if (pulang === true && state.penerbangan.length - awal > 0) toast("Rute pulang ditambahkan. Pilih nomor penerbangan dan tanggalnya.");
     changed();
+  }
+  /** Muat ulang data master (mis. setelah menambah penerbangan di halaman Master pada tab lain). Isian nota tetap. */
+  function muatUlangMaster(btn) {
+    var item = btn.closest(".item"), i = item ? item.getAttribute("data-i") : null;
+    btn.disabled = true;
+    DB.loadMaster(null).then(function (m) {
+      if (!m.maskapai || !m.bandara || !m.penerbangan) throw new Error("Data master tidak lengkap.");
+      setMaster(m);
+      renderFlights();
+      renderPax();
+      var fokus = i != null && $('#listTerbang .item[data-i="' + i + '"] select[data-f]');
+      if (fokus) fokus.focus();
+      var atas = $("#fMaskapaiAtas");
+      atas.innerHTML = '<option value="">Otomatis dari Penerbangan 1</option>' + OPT.maskapai;
+      atas.value = state.maskapaiAtas || "";
+      schedule();
+      toast("Daftar penerbangan dimuat ulang dari Master.");
+    }).catch(function (e) {
+      btn.disabled = false;
+      toast("Daftar penerbangan gagal dimuat. " + DB.pesanGalat(e), true);
+    });
   }
 
   /* ----------------------------------------------------------- penumpang */
@@ -451,12 +621,17 @@
     function bad(el, msg) { if (el) el.setAttribute("aria-invalid", "true"); errs.push({ el: el, msg: msg }); }
     function q(kind, i, f) { return $("#" + kind + ' .item[data-i="' + i + '"] [data-f="' + f + '"]'); }
 
+    // rute bersambung: semua penerbangan sampai yang terakhir terisi wajib lengkap (yang kosong di tengah memutus rute)
+    var akhir = 0;
+    state.penerbangan.forEach(function (f, i) { if (f.maskapai || f.idPenerbangan || f.tanggal) akhir = i; });
     state.penerbangan.forEach(function (f, i) {
-      var filled = f.maskapai || f.idPenerbangan || f.tanggal;
-      if (!filled && i > 0) return;
+      if (i > akhir) return;
       var n = " penerbangan " + (i + 1);
+      var sb = state.penerbangan[i - 1];
       if (!f.maskapai) bad(q("listTerbang", i, "maskapai"), "maskapai" + n);
       else if (!f.nomor) bad(q("listTerbang", i, "idPenerbangan"), "nomor" + n);
+      // wajib bersambung, kecuali nota lama yang memang tidak bersambung (lepas)
+      else if (sb && sb.ke && f.dari && f.dari !== sb.ke && !f.lepas) bad(q("listTerbang", i, "idPenerbangan"), n.trim() + " harus berangkat dari " + sb.ke);
       if (!f.tanggal) bad(q("listTerbang", i, "tanggal"), "tanggal" + n);
       var prev = state.penerbangan[i - 1];
       if (prev && prev.tanggal && f.tanggal && f.tanggal < prev.tanggal) bad(q("listTerbang", i, "tanggal"), "tanggal" + n + " lebih awal dari penerbangan sebelumnya");
@@ -871,8 +1046,10 @@
     $("#listTerbang").addEventListener("click", function (e) {
       var b = e.target.closest("[data-act]");
       if (!b) return;
+      var act = b.getAttribute("data-act");
+      if (act === "muat-master") { muatUlangMaster(b); return; }
       var i = Number(b.closest(".item").getAttribute("data-i"));
-      if (b.getAttribute("data-act") === "hapus") { state.penerbangan.splice(i, 1); renderFlights(); renderPax(); changed(); }
+      if (act === "hapus") { state.penerbangan.splice(i, 1); renderFlights(); renderPax(); changed(); }
     });
     $("#listPax").addEventListener("click", function (e) {
       var b = e.target.closest('[data-act="hapus"]');
