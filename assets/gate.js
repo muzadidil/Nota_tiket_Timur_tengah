@@ -33,6 +33,28 @@
   }
   function hide() { if (box) box.hidden = true; }
 
+  /** masukkan data master-tambahan.js yang belum pernah dimasukkan (sekali saja per baris) */
+  function terapkanTambahan(db, master) {
+    return loadScript("master-tambahan.js?v=20261219a").then(function () {
+      var T = window.NOTA_MASTER_TAMBAHAN || {}, dipakaiSemua = master.tambahanDipakai || {};
+      var jalan = Promise.resolve();
+      ["maskapai", "bandara", "penerbangan"].forEach(function (k) {
+        var kunci = function (x) { return k === "penerbangan" ? x.id : x.kode; };
+        var dipakai = dipakaiSemua[k] || [];
+        var baru = (T[k] || []).filter(function (x) { return dipakai.indexOf(kunci(x)) < 0; });
+        if (!baru.length) return;
+        var ada = (master[k] || []).map(kunci);
+        var daftar = (master[k] || []).concat(baru.filter(function (x) { return ada.indexOf(kunci(x)) < 0; }));
+        jalan = jalan.then(function () {
+          return db.saveMaster(k, daftar, dipakai.concat(baru.map(kunci))).then(function () { master[k] = daftar; });
+        });
+      });
+      return jalan;
+    }).catch(function (e) {
+      console.warn("Data master tambahan belum dimasukkan:", e); // aplikasi tetap jalan; dicoba lagi saat dibuka berikutnya
+    }).then(function () { return master; });
+  }
+
   var started = false;
 
   function start(onReady) {
@@ -56,6 +78,8 @@
           if (!kurang.length) return m;
           // pertama kali: isi database dari data riset bawaan
           return loadScript("master-seed.js?v=20261129").then(function () { return db.loadMaster(window.NOTA_MASTER_SEED); });
+        }).then(function (master) {
+          return terapkanTambahan(db, master);
         }).then(function (master) {
           hide();
           onReady({ db: db, user: user, master: master });
